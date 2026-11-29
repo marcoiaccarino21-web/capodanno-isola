@@ -1,7 +1,7 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getFirestore, doc, collection, onSnapshot, setDoc, updateDoc, deleteDoc, getDocs } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { firebaseConfig, ADMIN_PIN } from './config.js';
-import { MENUS, CATEGORIES, DISHES, SPESA, RICETTE, dishById, slug, draw, menuById, teamOf, teamLabel, nominees, activeCategories, spoglioCategories, detectives, tally, nominations, assignCharacters } from './logic.js';
+import { MENUS, PORTATE, chosenDishes, CATEGORIES, DISHES, SPESA, RICETTE, dishById, slug, draw, menuById, teamOf, teamLabel, nominees, activeCategories, spoglioCategories, detectives, tally, nominations, assignCharacters } from './logic.js';
 import { GIALLO, femminile, RIF_F } from './giallo.js';
 import { classifica, puntiImpostore, puntiLupus, puntiGiallo, PAROLE, nuovoImpostore, cartaImpostore, contaVoti, piuVotati, RUOLI, lupiConsigliati, nuovoLupus, ruoloDi, vivi, bersagliNotte, notteCompleta, risolviNotte, giornoCompleto, risolviGiorno, nuovaNotte, slugG, nuovoAssassino, viviA, uccidi, annullaUltima, puntiAssassino, nuovoTaboo, spiega, cartaTaboo, puntiTaboo } from './giochi.js';
 // ?giallo nel link: app solo per la cena con delitto (niente programma, squadre e Oscar)
@@ -13,7 +13,7 @@ import { ACCESSORI, cartellino } from './accessori.js';
 
 /* ---------- stato ---------- */
 const NO_GIALLO = { assign: [], narrator: null, round: 0, accuse: false, solved: false, call: null, task: null, allarme: null, via: null };
-let state = { people: [], teams: [], sesso: {}, votingOpen: false, opened: false, revealed: [], nominated: [], revealedAt: {}, presenter: null, presenterMode: 'staffetta', giallo: NO_GIALLO, tavola: null, gioco: null, assassino: null, torneo: {} };
+let state = { people: [], teams: [], sesso: {}, votingOpen: false, opened: false, revealed: [], nominated: [], revealedAt: {}, presenter: null, presenterMode: 'staffetta', giallo: NO_GIALLO, tavola: null, gioco: null, assassino: null, torneo: {}, scelte: {} };
 let RITRATTI = {};
 caricaRitratti().then(r => { RITRATTI = r; render(); }).catch(() => {});
 let accuse = [];            // [{id, voter, suspect}]
@@ -37,7 +37,7 @@ if (configured) {
   stateRef = doc(db, 'capodanno', 'stato');
   onSnapshot(stateRef, snap => {
     const v = snap.exists() ? snap.data() : {};
-    state = { people: v.people || [], teams: v.teams || [], sesso: v.sesso || {}, votingOpen: !!v.votingOpen, opened: !!v.opened, revealed: v.revealed || [], nominated: v.nominated || [], revealedAt: v.revealedAt || {}, presenter: v.presenter || null, presenterMode: v.presenterMode || 'staffetta', giallo: { ...NO_GIALLO, ...(v.giallo || {}) }, tavola: v.tavola || null, gioco: v.gioco || null, assassino: v.assassino || null, torneo: v.torneo || {} };
+    state = { people: v.people || [], teams: v.teams || [], sesso: v.sesso || {}, votingOpen: !!v.votingOpen, opened: !!v.opened, revealed: v.revealed || [], nominated: v.nominated || [], revealedAt: v.revealedAt || {}, presenter: v.presenter || null, presenterMode: v.presenterMode || 'staffetta', giallo: { ...NO_GIALLO, ...(v.giallo || {}) }, tavola: v.tavola || null, gioco: v.gioco || null, assassino: v.assassino || null, torneo: v.torneo || {}, scelte: v.scelte || {} };
     loaded = true;
     if (me && !state.people.includes(me)) { me = null; save('me', null); if (tab !== 'regia') tab = 'chi'; }
     render();
@@ -55,6 +55,13 @@ async function patch(p) {
   try { await setDoc(stateRef, p, { merge: true }); error = ''; }
   catch (e) { error = 'Salvataggio non riuscito (' + e.code + '). Controlla la connessione e riprova.'; render(); }
 }
+
+// scelta dei piatti: un campo per portata, così due squadre che scelgono insieme non si sovrascrivono
+async function scegli(portata, id) {
+  try { await updateDoc(stateRef, { ['scelte.' + portata]: id }); error = ''; }
+  catch (e) { error = 'Salvataggio non riuscito (' + e.code + '). Controlla la connessione e riprova.'; render(); }
+}
+const azzeraScelte = () => updateDoc(stateRef, { scelte: {} }).catch(() => {});
 
 /* ---------- helper DOM ---------- */
 function h(tag, attrs, ...kids) {
@@ -81,16 +88,34 @@ function screenChi() {
     h('div', { class: 'names' }, state.people.map(p => h('button', { class: 'name', onclick: () => { me = p; save('me', p); go(HOME); } }, p))))];
 }
 
-// lista della spesa della squadra: le spunte restano solo su questo telefono
-function boxSpesa(menu) {
-  const lista = SPESA[menu] || []; const key = 'spesa:' + menu;
-  let fatti = []; try { fatti = JSON.parse(localStorage.getItem(key) || '[]'); } catch (e) {}
-  const toggle = i => { fatti = fatti.includes(i) ? fatti.filter(x => x !== i) : [...fatti, i]; try { localStorage.setItem(key, JSON.stringify(fatti)); } catch (e) {} render(); };
+// lista della spesa della squadra, piatto per piatto: le spunte restano solo su questo telefono
+function boxSpesa(piatti) {
+  const fatti = {}; for (const d of piatti) { try { fatti[d.id] = JSON.parse(localStorage.getItem('spesa:' + d.id) || '[]'); } catch (e) { fatti[d.id] = []; } }
+  const toggle = (id, i) => { const f = fatti[id]; fatti[id] = f.includes(i) ? f.filter(x => x !== i) : [...f, i]; try { localStorage.setItem('spesa:' + id, JSON.stringify(fatti[id])); } catch (e) {} render(); };
+  const tot = piatti.reduce((n, d) => n + (SPESA[d.id] || []).length, 0), presi = piatti.reduce((n, d) => n + fatti[d.id].length, 0);
   return h('div', { class: 'box' }, h('h3', {}, 'La spesa della tua squadra'),
-    h('p', { class: 'small' }, `Tutto quello che serve al vostro menu, dosi per 8. ${fatti.length} su ${lista.length} nel carrello. Poi tutti alla cassa insieme.`),
-    h('div', { class: 'spesa' }, lista.map(([cosa, qt], i) => h('button', { class: 'nominee', 'aria-pressed': fatti.includes(i) ? 'true' : 'false', onclick: () => toggle(i) },
-      h('span', {}, (fatti.includes(i) ? '✓ ' : '') + cosa), h('small', {}, qt)))));
+    h('p', { class: 'small' }, `Tutto quello che serve ai piatti che avete scelto, dosi per 8. ${presi} su ${tot} nel carrello. Se una cosa compare in tutti e due i piatti, prendetela una volta sola e sommate le quantità. Poi tutti alla cassa insieme.`),
+    piatti.map(d => [h('p', { class: 'squadra-piatto' }, d.label),
+      h('div', { class: 'spesa' }, (SPESA[d.id] || []).map(([cosa, qt], i) => h('button', { class: 'nominee', 'aria-pressed': fatti[d.id].includes(i) ? 'true' : 'false', onclick: () => toggle(d.id, i) },
+        h('span', {}, (fatti[d.id].includes(i) ? '✓ ' : '') + cosa), h('small', {}, qt))))]).flat());
 }
+
+// scelta del piatto per una portata della squadra: tre proposte, si può cambiare fino agli Oscar
+function boxScelta(p) {
+  const scelto = dishById(state.scelte[p.id]);
+  const opzioni = DISHES.filter(d => d.slot === p.id);
+  const altro = scelto && scelto.forno ? DISHES.find(d => d.forno && d.id !== scelto.id && state.scelte[d.slot] === d.id) : null;
+  if (scelto && scegliendo !== p.id) return h('div', { class: 'box' }, h('h3', {}, p.label + ' · ' + p.country), h('p', { class: 'big-dish', style: 'font-size:24px' }, scelto.label),
+    h('p', { class: 'sub' }, scelto.desc),
+    altro ? h('p', { class: 'small' }, 'Il forno è uno solo e lo usa anche l’altra squadra (' + altro.label + '): mettetevi d’accordo sugli orari.') : null,
+    state.votingOpen ? null : h('button', { class: 'btn ghost', onclick: () => { scegliendo = p.id; render(); } }, 'Cambia piatto'));
+  return h('div', { class: 'box gold' }, h('h3', {}, p.label + ' · ' + p.country), h('h2', {}, 'Scegliete il piatto'),
+    h('p', { class: 'sub' }, 'Decidete insieme: la scelta vale per tutta la squadra e la vedono tutti i compagni.'),
+    h('div', { class: 'opzioni' }, opzioni.map(d => h('button', { class: 'nominee', 'aria-pressed': scelto && scelto.id === d.id ? 'true' : 'false', onclick: () => { scegliendo = null; scegli(p.id, d.id); } },
+      h('b', {}, d.label), h('small', {}, d.desc + (d.forno ? ' Usa il forno.' : ''))))),
+    scelto ? h('button', { class: 'btn ghost', onclick: () => { scegliendo = null; render(); } }, 'Tieni ' + scelto.label) : null);
+}
+let scegliendo = null;
 
 function screenSquadra() {
   const out = [];
@@ -111,8 +136,12 @@ function screenSquadra() {
       h('div', { class: 'list' },
         h('div', { class: 'item' }, h('b', {}, 'Mercoledì 30'), h('span', {}, 'Dalle 17:30 ai fornelli, con la tua squadra')),
         h('div', { class: 'item' }, h('b', {}, '20:00'), h('span', {}, 'A tavola: si servono le portate')))));
-    out.push(boxSpesa(t.menu));
-    for (const d of DISHES.filter(x => x.menu === t.menu)) { const r = RICETTE[d.id]; if (!r) continue;
+    const portate = PORTATE.filter(p => p.menu === t.menu);
+    for (const p of portate) out.push(boxScelta(p));
+    const piatti = portate.map(p => dishById(state.scelte[p.id])).filter(Boolean);
+    if (!piatti.length) return out;
+    out.push(boxSpesa(piatti));
+    for (const d of piatti) { const r = RICETTE[d.id]; if (!r) continue;
       out.push(h('details', { class: 'box ricetta' }, h('summary', {}, h('h3', {}, 'Ricetta · ' + r.portata + ' · ' + d.country), h('strong', {}, d.label), h('span', { class: 'small' }, 'Per 8 · ' + r.tempo)),
         h('ol', {}, r.passi.map(x => h('li', {}, x))))); }
   } else if (me) {
@@ -493,11 +522,11 @@ function screenRegia() {
   if (!SOLO) out.push(h('div', { class: 'box' }, h('h3', {}, 'Sorteggio squadre e menu'),
     h('p', { class: 'sub' }, locked ? 'Squadre estratte: ognuno vede solo la sua squadra e il suo menu.' : `Con ${state.people.length} persone escono ${Math.min(MENUS.length, state.people.length)} squadre, ognuna con un menu.`),
     confirm === 'draw'
-      ? h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => { confirm = null; patch({ teams: draw(state.people) }); } }, locked ? 'Sì, rifai il sorteggio' : 'Sì, sorteggia'),
+      ? h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => { confirm = null; patch({ teams: draw(state.people) }); azzeraScelte(); } }, locked ? 'Sì, rifai il sorteggio' : 'Sì, sorteggia'),
           h('button', { class: 'btn ghost', onclick: () => { confirm = null; render(); } }, 'Annulla'))
       : h('div', { class: 'row' },
           h('button', { class: 'btn', disabled: state.people.length < 2 || state.votingOpen, onclick: () => { confirm = 'draw'; render(); } }, locked ? 'Rifai il sorteggio' : 'Sorteggia adesso'),
-          locked && !state.votingOpen ? h('button', { class: 'btn ghost', onclick: () => patch({ teams: [] }) }, 'Annulla sorteggio') : null)));
+          locked && !state.votingOpen ? h('button', { class: 'btn ghost', onclick: () => { patch({ teams: [] }); azzeraScelte(); } }, 'Annulla sorteggio') : null)));
   // giallo
   const g = state.giallo;
   const gBtns = [];
@@ -570,7 +599,7 @@ async function resetAll() {
     await Promise.all(snap.docs.map(d => deleteDoc(d.ref)));
     const snap2 = await getDocs(collection(db, 'accuse'));
     await Promise.all(snap2.docs.map(d => deleteDoc(d.ref)));
-    await patch({ teams: [], votingOpen: false, opened: false, revealed: [], nominated: [], revealedAt: {}, presenter: null, giallo: NO_GIALLO, tavola: null });
+    azzeraScelte(); await patch({ teams: [], votingOpen: false, opened: false, revealed: [], nominated: [], revealedAt: {}, presenter: null, giallo: NO_GIALLO, tavola: null });
   } catch (e) { error = 'Non sono riuscito ad azzerare (' + e.code + ').'; render(); }
 }
 
