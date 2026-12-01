@@ -730,7 +730,7 @@ function screenGiochiBase() {
 }
 // giochi da tavolo del torneo: si registra chi ha giocato e chi ha vinto. Il Barcellona resta fuori dal torneo.
 const GIOCHI_TAVOLO = [
-  { id: 'Bang!', nota: 'Vince una fazione: segnate tutti i vincitori (per esempio sceriffo e vice, o tutti i fuorilegge).' },
+  { id: 'Bang!', nota: 'Vince una fazione: segnate tutti i vincitori, anche se giocate a coppie (per esempio le due coppie di sceriffo e vice, o tutte le coppie di fuorilegge). Nessun limite di numero.' },
   { id: 'Exploding Kittens', nota: 'Vince chi resta in gioco per ultimo.' },
   { id: 'That’s Not a Hat', nota: 'Vince chi finisce con meno carte penalità; se siete pari, segnateli tutti.' }
 ];
