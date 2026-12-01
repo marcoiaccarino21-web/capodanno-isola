@@ -704,7 +704,7 @@ function fineBox(g) {
 }
 
 let ultimoGioco = null;
-function screenGiochi() { const r = screenGiochiBase(); return setup || regoleBar ? r : [...boxAssassino(), ...r]; }
+function screenGiochi() { const r = screenGiochiBase(); return setup || regoleBar || partita ? r : [...boxAssassino(), ...r]; }
 function screenGiochiBase() {
   const g = state.gioco;
   if ((g && g.id) !== ultimoGioco) { ultimoGioco = g && g.id; cartaAperta = false; }
@@ -712,6 +712,7 @@ function screenGiochiBase() {
   if (g && g.tipo === 'lupus') return screenLupus(g);
   if (g && g.tipo === 'taboo') return screenTaboo(g);
   if (regoleBar) return screenRegoleBarcellona();
+  if (partita) return screenPartita();
   if (setup) return screenSetup();
   return [h('div', { class: 'box' }, h('h3', {}, 'Giochi'), h('h2', {}, 'A cosa giochiamo?'),
       h('p', { class: 'sub' }, 'Chiunque può far partire una partita: ognuno gioca dal suo telefono. Una partita alla volta.')),
@@ -722,32 +723,51 @@ function screenGiochiBase() {
     h('button', { class: 'nominee', onclick: () => { setup = { tipo: 'taboo', sel: [...state.people], opz: { durata: 60, obiettivo: 20 } }; render(); } },
       h('strong', { style: 'font-family:var(--display);font-size:22px' }, 'Parole vietate'), h('small', {}, 'Due squadre, a tempo: fai indovinare la parola senza dire le 5 vietate. Chi spiega ha la carta sul telefono, gli avversari controllano. Da 4 giocatori.')),
     h('button', { class: 'nominee', onclick: () => { regoleBar = true; render(); } },
-      h('strong', { style: 'font-family:var(--display);font-size:22px' }, 'Il Barcellona'), h('small', {}, 'Gioco alcolico con un mazzo di carte vero: qui ci sono le regole.')),
+      h('strong', { style: 'font-family:var(--display);font-size:22px' }, 'Il Barcellona'), h('small', {}, 'Gioco alcolico con un mazzo di carte vero: qui ci sono le regole. Non conta per il torneo.')),
     state.assassino ? null : h('button', { class: 'nominee', onclick: () => { setup = { tipo: 'assassino', sel: [...state.people], opz: {} }; render(); } },
       h('strong', { style: 'font-family:var(--display);font-size:22px' }, 'Parola assassina'), h('small', {}, 'Dura tutto il weekend, in sottofondo. Ognuno ha una parola segreta e una vittima: se riesci a fargliela dire, è morta e ti prendi la sua parola e la sua vittima. Da 3 giocatori.')),
     ...boxTorneo()];
 }
-var punti = null; // { gioco, chi: [], pt }
-const GIOCHI_TORNEO = ['Beer pong', 'Flip cup', 'Ring of fire', 'Codenames', 'Dixit', 'Altro'];
+// giochi da tavolo del torneo: si registra chi ha giocato e chi ha vinto. Il Barcellona resta fuori dal torneo.
+const GIOCHI_TAVOLO = [
+  { id: 'Bang!', nota: 'Vince una fazione: segnate tutti i vincitori, anche se giocate a coppie (per esempio le due coppie di sceriffo e vice, o tutte le coppie di fuorilegge). Nessun limite di numero.' },
+  { id: 'Exploding Kittens', nota: 'Vince chi resta in gioco per ultimo.' },
+  { id: 'That’s Not a Hat', nota: 'Vince chi finisce con meno carte penalità; se siete pari, segnateli tutti.' }
+];
+const PUNTI_VITTORIA = 3;
+var partita = null; // { gioco, giocatori: [], vincitori: [] }
+var storicoAperto = false;
+function screenPartita() {
+  const p = partita; const info = GIOCHI_TAVOLO.find(x => x.id === p.gioco);
+  const tocca = (lista, n) => { p[lista] = p[lista].includes(n) ? p[lista].filter(x => x !== n) : [...p[lista], n]; if (lista === 'giocatori') p.vincitori = p.vincitori.filter(x => p.giocatori.includes(x)); render(); };
+  const nomi = (lista, chi) => h('div', { class: 'names' }, chi.map(n => h('button', { class: 'nominee', 'aria-pressed': p[lista].includes(n) ? 'true' : 'false', onclick: () => tocca(lista, n) }, h('span', {}, (p[lista].includes(n) ? '✓ ' : '') + n))));
+  const ok = p.gioco && p.giocatori.length >= 2 && p.vincitori.length >= 1 && p.vincitori.length < p.giocatori.length && me;
+  return [h('div', { class: 'box' }, h('h3', {}, 'Torneo · Campione di Isola'), h('h2', {}, 'Registra una partita'),
+      h('p', { class: 'sub' }, `Chi vince prende ${PUNTI_VITTORIA} punti a testa nel torneo.`)),
+    h('div', { class: 'box' }, h('h3', {}, '1. A cosa avete giocato'),
+      h('div', { class: 'opzioni' }, GIOCHI_TAVOLO.map(x => h('button', { class: 'nominee', 'aria-pressed': p.gioco === x.id ? 'true' : 'false', onclick: () => { p.gioco = x.id; render(); } },
+        h('b', {}, x.id), h('small', {}, x.nota))))),
+    h('div', { class: 'box' }, h('h3', {}, '2. Chi ha giocato'), h('p', { class: 'small' }, p.giocatori.length + ' selezionati.'), nomi('giocatori', state.people)),
+    p.giocatori.length >= 2 ? h('div', { class: 'box' }, h('h3', {}, '3. Chi ha vinto'), info ? h('p', { class: 'small' }, info.nota) : null, nomi('vincitori', p.giocatori)) : null,
+    h('div', { class: 'row' }, h('button', { class: 'btn ghost', style: 'flex:1', onclick: () => { partita = null; render(); } }, 'Annulla'),
+      h('button', { class: 'btn', style: 'flex:2', disabled: !ok || null, onclick: () => { const q = partita; partita = null;
+        updateDoc(stateRef, { ['torneo.man.' + Date.now()]: { gioco: q.gioco, chi: q.vincitori, pt: PUNTI_VITTORIA, giocatori: q.giocatori, da: me } }).catch(e => { error = 'Partita non salvata (' + e.code + ').'; render(); });
+        render(); } }, 'Salva la partita'))];
+}
 function boxTorneo() {
   const rows = classifica(state.torneo, state.people); const top = rows.length ? rows[0][1] : 0;
   const out = [h('div', { class: 'box tally' }, h('h3', {}, 'Torneo · Campione di Isola'),
-    h('p', { class: 'small' }, 'Punti automatici da impostore (1 a chi vota giusto, 3 all’impostore che la fa franca), parola assassina (1 per vittima, 3 a chi vince), lupus (2 a chi vince, +1 se è vivo) e giallo (2 a chi accusa il colpevole, 3 al primo, 4 al colpevole se lo scopre meno di metà). Il resto lo segnate voi. Chi è primo il 1° gennaio vince l’Oscar.'),
+    h('p', { class: 'small' }, `Punti automatici da impostore (1 a chi vota giusto, 3 all’impostore che la fa franca), parola assassina (1 per vittima, 3 a chi vince), lupus (2 a chi vince, +1 se è vivo), parole vietate (2 a chi vince) e giallo (2 a chi accusa il colpevole, 3 al primo, 4 al colpevole se lo scopre meno di metà). Bang!, Exploding Kittens e That’s Not a Hat: ${PUNTI_VITTORIA} a chi vince, li registrate voi. Il Barcellona non conta. Chi è primo il 1° gennaio vince l’Oscar.`),
     ...rows.map(([n, k], i) => h('div', {}, h('span', { class: n === me ? 'mine' : null }, (i + 1) + '. ' + n), h('span', { class: 'count' }, k + (k === 1 ? ' punto' : ' punti')),
       h('div', { class: 'bar' }, h('i', { style: `width:${top ? Math.max(0, k) / top * 100 : 0}%` })))))];
-  if (!punti) out.push(h('button', { class: 'btn ghost', onclick: () => { punti = { gioco: GIOCHI_TORNEO[0], chi: [], pt: 1 }; render(); } }, 'Segna dei punti'));
-  else out.push(h('div', { class: 'box' }, h('h3', {}, 'Segna dei punti'),
-    h('div', { class: 'row' }, GIOCHI_TORNEO.map(x => h('button', { class: x === punti.gioco ? 'btn' : 'btn ghost', style: 'padding:8px 12px;min-height:36px;font-size:14px', onclick: () => { punti.gioco = x; render(); } }, x))),
-    h('p', { class: 'small' }, 'A chi? Tocca uno o più nomi (per esempio tutta la squadra che ha vinto).'),
-    h('div', { class: 'names' }, state.people.map(n => h('button', { class: 'nominee', 'aria-pressed': punti.chi.includes(n) ? 'true' : 'false', onclick: () => { punti.chi = punti.chi.includes(n) ? punti.chi.filter(x => x !== n) : [...punti.chi, n]; render(); } }, h('span', {}, (punti.chi.includes(n) ? '✓ ' : '') + n)))),
-    h('div', { class: 'row' }, h('span', {}, 'Punti a testa'), [1, 2, 3, -1].map(k => h('button', { class: k === punti.pt ? 'btn' : 'btn ghost', onclick: () => { punti.pt = k; render(); } }, k > 0 ? '+' + k : String(k)))),
-    h('div', { class: 'row' }, h('button', { class: 'btn ghost', style: 'flex:1', onclick: () => { punti = null; render(); } }, 'Annulla'),
-      h('button', { class: 'btn', style: 'flex:2', disabled: !punti.chi.length || !me || null, onclick: () => { const p = punti; punti = null;
-        updateDoc(stateRef, { ['torneo.man.' + Date.now()]: { gioco: p.gioco, chi: p.chi, pt: p.pt, da: me } }).catch(e => { error = 'Punti non salvati (' + e.code + ').'; }); render(); } }, 'Salva'))));
-  const man = Object.entries(state.torneo?.man || {}).sort((a, b) => b[0] - a[0]).slice(0, 8);
+  out.push(h('button', { class: 'btn', onclick: () => { partita = { gioco: null, giocatori: [], vincitori: [] }; render(); } }, 'Registra una partita'));
+  const man = Object.entries(state.torneo?.man || {}).filter(([, m]) => m).sort((a, b) => b[0] - a[0]);
   const auto = Object.values(state.torneo?.auto || {});
-  if (man.length || auto.length) out.push(h('details', { class: 'box ricetta' }, h('summary', {}, h('h3', {}, 'Storico dei punti')),
-    h('div', { class: 'list' }, ...man.map(([t, m]) => h('div', { class: 'item' }, h('b', {}, m.gioco), h('span', {}, `${m.pt > 0 ? '+' + m.pt : m.pt} a ${m.chi.join(', ')} · segnati da ${m.da}`))),
+  const ora = t => new Date(+t).toLocaleString('it-IT', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+  if (man.length || auto.length) out.push(h('details', { class: 'box ricetta', open: storicoAperto, ontoggle: e => { storicoAperto = e.target.open; } }, h('summary', {}, h('h3', {}, 'Partite e punti')),
+    h('div', { class: 'list' }, ...man.map(([t, m]) => h('div', { class: 'item' }, h('b', {}, m.gioco),
+        h('span', {}, m.giocatori ? `Vince ${m.chi.join(', ')} (+${m.pt}) · giocavano ${m.giocatori.join(', ')} · ${ora(t)}, segnata da ${m.da}` : `${m.pt > 0 ? '+' + m.pt : m.pt} a ${m.chi.join(', ')} · segnati da ${m.da}`,
+          ' ', conferma('del' + t, 'Cancella', () => updateDoc(stateRef, { ['torneo.man.' + t]: null }).catch(() => {}))))),
       ...auto.map(a => h('div', { class: 'item' }, h('b', {}, a.gioco), h('span', {}, Object.entries(a.punti).map(([n, k]) => n + ' +' + k).join(', ') || 'nessun punto'))))));
   return out;
 }
