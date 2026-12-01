@@ -179,7 +179,7 @@ export function puntiGiallo(accuse, colpevole, narratore) {
 export function classifica(torneo, people) {
   const t = Object.fromEntries((people || []).map(n => [n, 0]));
   for (const a of Object.values(torneo?.auto || {})) for (const [n, k] of Object.entries(a.punti || {})) t[n] = (t[n] || 0) + k;
-  for (const m of Object.values(torneo?.man || {})) for (const n of m.chi || []) t[n] = (t[n] || 0) + (m.pt || 0);
+  for (const m of Object.values(torneo?.man || {})) if (m) for (const n of m.chi || []) t[n] = (t[n] || 0) + (m.pt || 0);
   return Object.entries(t).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
 }
 
