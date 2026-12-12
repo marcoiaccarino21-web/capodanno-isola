@@ -159,6 +159,14 @@ export function nominations(rows) {
   return rows.filter(r => r[1] >= soglia);
 }
 
+// Spoglio dai totali salvati in Firestore (oscar/conteggi): { valori: { categoria: { voto: quanti } } }
+export function tallyConteggi(conteggi, catId) {
+  const t = (conteggi && conteggi.valori && conteggi.valori[catId]) || {};
+  const rows = Object.entries(t).filter(r => r[1] > 0).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const top = rows.length ? rows[0][1] : 0;
+  return { rows, top, winners: rows.filter(r => r[1] === top).map(r => r[0]) };
+}
+
 export function tally(ballots, catId) {
   const t = {};
   for (const b of ballots) { const v = b.votes && b.votes[catId]; if (v) t[v] = (t[v] || 0) + 1; }
@@ -169,11 +177,10 @@ export function tally(ballots, catId) {
 
 // Personaggi del giallo: si assegnano nell'ordine di importanza per la trama,
 // così con meno di 13 persone restano comunque tutti gli indizi decisivi.
-// Cast deciso da Marco (23/11): chi è in questa lista riceve sempre quel personaggio; gli altri a caso.
-export const CAST = { Ugi: 'moretti', Marco: 'cantu', Isa: 'bellini', Lollot: 'cugino', Saolo: 'erede', Melvin: 'dellavalle', Clelia: 'rinaldi' };
-export function assignCharacters(people, order, narrator, rnd = Math.random) {
+// Cast deciso da Marco (23/11), salvato in Firestore con il giallo: chi è nel cast riceve sempre quel personaggio; gli altri a caso.
+export function assignCharacters(people, order, narrator, cast = {}, rnd = Math.random) {
   const ppl = people.filter(p => p !== narrator);
-  const fissi = ppl.filter(p => CAST[p] && order.includes(CAST[p])).map(p => ({ p, c: CAST[p] }));
+  const fissi = ppl.filter(p => cast[p] && order.includes(cast[p])).map(p => ({ p, c: cast[p] }));
   const liberi = order.filter(c => !fissi.some(a => a.c === c));
   const altri = shuffle(ppl.filter(p => !fissi.some(a => a.p === p)), rnd).slice(0, liberi.length);
   return [...fissi, ...altri.map((p, i) => ({ p, c: liberi[i] }))];

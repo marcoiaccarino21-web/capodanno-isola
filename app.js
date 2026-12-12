@@ -1,8 +1,9 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
-import { getFirestore, doc, collection, onSnapshot, setDoc, updateDoc, deleteDoc, getDocs } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-import { firebaseConfig, ADMIN_PIN } from './config.js';
-import { MENUS, PORTATE, chosenDishes, COMUNE, doppioni, CATEGORIES, DISHES, SPESA, RICETTE, dishById, slug, draw, menuById, teamOf, teamLabel, nominees, activeCategories, spoglioCategories, detectives, tally, nominations, assignCharacters } from './logic.js';
-import { GIALLO, femminile, RIF_F } from './giallo.js';
+import { getFirestore, doc, collection, onSnapshot, setDoc, updateDoc, deleteDoc, getDocs, getDoc, writeBatch, serverTimestamp, increment, FieldPath, deleteField } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import { getAuth, signInAnonymously, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+import { firebaseConfig } from './config.js';
+import { MENUS, PORTATE, chosenDishes, COMUNE, doppioni, CATEGORIES, DISHES, SPESA, RICETTE, dishById, slug, draw, menuById, teamOf, teamLabel, nominees, activeCategories, spoglioCategories, detectives, tallyConteggi, nominations, assignCharacters } from './logic.js';
+import { GIALLO, femminile, RIF_F, srotola, componi } from './giallo.js';
 import { classifica, puntiImpostore, puntiLupus, puntiGiallo, PAROLE, nuovoImpostore, cartaImpostore, contaVoti, piuVotati, RUOLI, lupiConsigliati, nuovoLupus, ruoloDi, vivi, bersagliNotte, notteCompleta, risolviNotte, giornoCompleto, risolviGiorno, nuovaNotte, slugG, nuovoAssassino, viviA, uccidi, annullaUltima, puntiAssassino, nuovoTaboo, spiega, cartaTaboo, puntiTaboo } from './giochi.js';
 // ?giallo nel link: app solo per la cena con delitto (niente programma, squadre e Oscar)
 const SOLO = new URLSearchParams(location.search).has('giallo');
@@ -16,11 +17,16 @@ const NO_GIALLO = { assign: [], narrator: null, round: 0, accuse: false, solved:
 let state = { people: [], teams: [], sesso: {}, votingOpen: false, opened: false, revealed: [], nominated: [], revealedAt: {}, presenter: null, presenterMode: 'staffetta', giallo: NO_GIALLO, tavola: null, gioco: null, assassino: null, torneo: {}, scelte: {}, spesa: {} };
 let RITRATTI = {};
 caricaRitratti().then(r => { RITRATTI = r; render(); }).catch(() => {});
-let accuse = [];            // [{id, voter, suspect}]
-let ballots = [];           // [{id, voter, votes, at}]
+let accuse = [];            // [{id, voter, suspect}]: tutte, solo per regia e narratore o dopo la soluzione
+let miaAccusa = null;       // la mia accusa
+let accuseFatte = [];       // slug di chi ha già accusato (senza dire chi)
+let schede = [];            // slug di chi ha votato agli Oscar (i voti non si leggono)
+let conteggi = null;        // totali dei voti, leggibili quando si aprono le buste
+let nomiCollegati = {};     // slug -> { uid, nome }: solo per la regia
 let loaded = false;
 let me = load('me');
-let admin = load('admin') === '1';
+let adminOk = false;        // le regole riconoscono questo telefono come organizzatore
+let admin = false;          // regia aperta su questo telefono
 let tab = me ? HOME : 'chi';
 let flow = null;            // voto in corso: {i, votes}
 let confirm = null;         // conferme in pagina: 'draw' | 'open' | 'reset'
@@ -31,27 +37,149 @@ function save(k, v, store = localStorage) { try { v == null ? store.removeItem('
 
 /* ---------- firebase ---------- */
 const configured = !Object.values(firebaseConfig).some(v => String(v).includes('INCOLLA'));
-let db = null, stateRef = null;
+let db = null, stateRef = null, uid = null, collegato = false;
+let statoRaw = {}, assegn = null;
+// ora del server: tutti i conti alla rovescia e gli orari condivisi usano questa, non l'orologio del telefono
+let scarto = 0, orologioPronto = false;
+const adesso = () => Date.now() + scarto;
+// dati del giallo letti da Firestore (arrivano solo quando le regole lo permettono)
+const dati = { pubblico: null, regia: null, soluzione: null, mio: null, indizi: {}, telefonate: {} };
+function ricomponi() { componi(dati); render(); }
+function componiStato() {
+  const v = statoRaw;
+  state = { people: v.people || [], teams: v.teams || [], sesso: v.sesso || {}, votingOpen: !!v.votingOpen, opened: !!v.opened, revealed: v.revealed || [], nominated: v.nominated || [], revealedAt: v.revealedAt || {}, presenter: v.presenter || null, presenterMode: v.presenterMode || 'staffetta', giallo: { ...NO_GIALLO, ...(v.giallo || {}), assign: (assegn && assegn.assign) || [], narrator: (assegn && assegn.narrator) || null }, tavola: v.tavola || null, gioco: v.gioco || null, assassino: v.assassino || null, torneo: v.torneo || {}, scelte: v.scelte || {}, spesa: v.spesa || {} };
+}
 if (configured) {
-  db = getFirestore(initializeApp(firebaseConfig));
+  const fbApp = initializeApp(firebaseConfig);
+  db = getFirestore(fbApp);
   stateRef = doc(db, 'capodanno', 'stato');
+  const auth = getAuth(fbApp);
+  onAuthStateChanged(auth, user => {
+    if (!user) return;
+    if (uid === user.uid) return;
+    uid = user.uid;
+    avvia();
+  });
+  signInAnonymously(auth).catch(e => { error = 'Accesso a Firebase non riuscito (' + e.code + '). Controlla che l’accesso anonimo sia attivo.'; render(); });
+}
+function avvia() {
+  sincronizzaOra(); setTimeout(() => { if (!orologioPronto) { orologioPronto = true; render(); } }, 4000);
+  setInterval(sincronizzaOra, 30 * 60000);
+  getDoc(doc(db, 'regia', 'accesso')).then(() => { adminOk = true; admin = load('admin') !== '0'; migra(); sincronizza(); render(); }).catch(() => {});
   onSnapshot(stateRef, snap => {
-    const v = snap.exists() ? snap.data() : {};
-    state = { people: v.people || [], teams: v.teams || [], sesso: v.sesso || {}, votingOpen: !!v.votingOpen, opened: !!v.opened, revealed: v.revealed || [], nominated: v.nominated || [], revealedAt: v.revealedAt || {}, presenter: v.presenter || null, presenterMode: v.presenterMode || 'staffetta', giallo: { ...NO_GIALLO, ...(v.giallo || {}) }, tavola: v.tavola || null, gioco: v.gioco || null, assassino: v.assassino || null, torneo: v.torneo || {}, scelte: v.scelte || {}, spesa: v.spesa || {} };
-    loaded = true;
-    if (me && !state.people.includes(me)) { me = null; save('me', null); if (tab !== 'regia') tab = 'chi'; }
+    statoRaw = snap.exists() ? snap.data() : {};
+    componiStato();
+    const primo = !loaded; loaded = true;
+    if (me && !state.people.includes(me)) { me = null; save('me', null); collegato = false; if (tab !== 'regia') tab = 'chi'; }
+    if (primo && me) verificaNome(me);
+    migra();
+    sincronizza();
     render();
   }, e => { error = 'Non riesco a leggere i dati: controlla le regole di Firestore. (' + e.code + ')'; render(); });
-  onSnapshot(collection(db, 'ballots'), snap => {
-    ballots = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-    render();
-  }, () => {});
-  onSnapshot(collection(db, 'accuse'), snap => {
-    accuse = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-    render();
-  }, () => {});
 }
+// una volta sola, dal telefono della regia: toglie dallo stato pubblico chi interpreta chi e il destinatario della missione,
+// che le versioni precedenti salvavano lì, e li sposta in capodanno/assegnazione
+let migrato = false;
+async function migra() {
+  const g = statoRaw.giallo || {};
+  if (migrato || !adminOk || !loaded) return;
+  if (!('assign' in g) && !('narrator' in g) && !(g.task && 'to' in g.task)) return;
+  migrato = true;
+  try {
+    const s = await getDoc(doc(db, 'capodanno', 'assegnazione'));
+    if (!s.exists() && g.assign && g.assign.length) await salvaAssegnazione(g.assign, g.narrator || null);
+    const via = { 'giallo.assign': deleteField(), 'giallo.narrator': deleteField() };
+    if (g.task && 'to' in g.task) via['giallo.task.to'] = deleteField();
+    await updateDoc(stateRef, via);
+  } catch { migrato = false; }
+}
+async function sincronizzaOra() {
+  try {
+    const ref = doc(db, 'orologio', uid); const t0 = Date.now();
+    await setDoc(ref, { t: serverTimestamp() }); const t1 = Date.now();
+    const s = await getDoc(ref); const t = s.data() && s.data().t;
+    if (t) scarto = t.toMillis() - (t0 + t1) / 2;
+  } catch {}
+  if (!orologioPronto) { orologioPronto = true; render(); }
+}
+
+// ogni telefono è collegato a un nome: le regole danno a ciascuno solo il suo personaggio, i suoi indizi e la sua accusa
+async function collega(p) {
+  const s = slug(p); const b = writeBatch(db);
+  b.set(doc(db, 'nomi', s), { uid, nome: p });
+  b.set(doc(db, 'utenti', uid), { nome: p, slug: s });
+  await b.commit();
+}
+async function verificaNome(p) {
+  try { await collega(p); collegato = true; error = ''; }
+  catch (e) {
+    collegato = false;
+    if (me === p) { me = null; save('me', null); tab = tab === 'regia' ? 'regia' : 'chi'; }
+    error = 'Il nome ' + p + ' è già collegato a un altro telefono. Se sei tu, chiedi all’organizzatore di sbloccarlo.';
+  }
+  dimentica(); sincronizza(); render();
+}
+async function scollega() {
+  if (!collegato || !me) return true;
+  try { const b = writeBatch(db); b.delete(doc(db, 'nomi', slug(me))); b.delete(doc(db, 'utenti', uid)); await b.commit(); collegato = false; return true; }
+  catch (e) { error = 'Dal 17 dicembre il nome resta collegato a questo telefono: per cambiarlo chiedi all’organizzatore.'; render(); return false; }
+}
+
+// ascolti e letture che dipendono da chi sei e da cosa ha sbloccato la regia; se le regole dicono di no, si riprova dopo
+const ascolti = {}, letti = {}, falliti = {};
+function ascolta(k, ref, cb) {
+  if (ascolti[k] || Date.now() - (falliti[k] || 0) < 15000) return;
+  ascolti[k] = onSnapshot(ref, cb, () => { stacca(k); falliti[k] = Date.now(); });
+}
+function stacca(k) { if (ascolti[k]) { ascolti[k](); delete ascolti[k]; } }
+function leggi(k, ref, cb) {
+  if (letti[k] || Date.now() - (falliti[k] || 0) < 15000) return;
+  letti[k] = 'in corso';
+  getDoc(ref).then(s => { letti[k] = 'ok'; if (s.exists()) { cb(srotola(s.data())); ricomponi(); } })
+    .catch(() => { delete letti[k]; falliti[k] = Date.now(); });
+}
+// quando cambia il nome sul telefono si buttano i dati personali
+function dimentica() {
+  ['mio', 'miaAccusa', 'regia', 'soluzione', 'accuse'].forEach(stacca);
+  Object.keys(letti).forEach(k => delete letti[k]); Object.keys(falliti).forEach(k => delete falliti[k]);
+  dati.mio = null; dati.indizi = {}; dati.telefonate = {}; dati.regia = null; dati.soluzione = null; miaAccusa = null; accuse = [];
+  componi(dati);
+}
+const aperta = () => adesso() >= APERTURA;
+function sincronizza() {
+  if (!uid || !db || !loaded) return;
+  const g = state.giallo; const docDati = (k, ...p) => ascolta(k, doc(db, ...p), s => { dati[k] = s.exists() ? srotola(s.data()) : null; ricomponi(); });
+  if (adminOk || aperta()) {
+    docDati('pubblico', 'giallo', 'pubblico');
+    ascolta('assegn', doc(db, 'capodanno', 'assegnazione'), s => { assegn = s.exists() ? s.data() : null; componiStato(); sincronizza(); render(); });
+  }
+  const narr = !!me && collegato && g.narrator === me;
+  if (adminOk || narr) docDati('regia', 'giallo', 'regia');
+  if (adminOk || narr || g.solved) docDati('soluzione', 'giallo', 'soluzione');
+  // la mia scheda segreta
+  const a = me && collegato && (adminOk || aperta()) && g.assign.find(x => x.p === me);
+  if (dati.mio && (!a || dati.mio.id !== a.c)) { stacca('mio'); dati.mio = null; dati.indizi = {}; componi(dati); }
+  if (a) docDati('mio', 'giallo_personaggi', a.c);
+  const m = dati.mio;
+  if (m) {
+    for (let n = 1; n <= Math.min(g.round || 0, m.indizi || 0); n++) { const id = m.id + '-' + n; leggi('ind:' + id, doc(db, 'giallo_indizi', id), d => { dati.indizi[id] = d.text; }); }
+    for (const t of m.telefonate || []) if (t.round <= (g.round || 0)) leggi('tel:' + t.id, doc(db, 'giallo_telefonate', t.id), d => { dati.telefonate[t.id] = d; });
+  }
+  if ((adminOk || narr) && dati.regia) for (const t of dati.regia.calls || []) leggi('tel:' + t.id, doc(db, 'giallo_telefonate', t.id), d => { dati.telefonate[t.id] = d; });
+  for (const id of telefonateChiamate()) leggi('tel:' + id, doc(db, 'giallo_telefonate', id), d => { dati.telefonate[id] = d; });
+  // accuse: la mia, quante ne sono state fatte, e tutte solo per regia e narratore o dopo la soluzione
+  if (me && collegato) ascolta('miaAccusa', doc(db, 'accuse', slug(me)), s => { miaAccusa = s.exists() ? { id: s.id, ...s.data() } : null; render(); });
+  ascolta('accuseFatte', collection(db, 'accuse_fatte'), snap => { accuseFatte = snap.docs.map(d => d.id); render(); });
+  if (adminOk || narr || g.solved) ascolta('accuse', collection(db, 'accuse'), snap => { accuse = snap.docs.map(d => ({ id: d.id, ...d.data() })); render(); });
+  // Oscar: chi ha votato, e i totali solo a buste aperte
+  ascolta('schede', collection(db, 'schede'), snap => { schede = snap.docs.map(d => d.id); render(); });
+  if (state.opened) ascolta('conteggi', doc(db, 'oscar', 'conteggi'), s => { conteggi = s.exists() ? s.data() : null; render(); });
+  if (adminOk) ascolta('nomi', collection(db, 'nomi'), snap => { nomiCollegati = Object.fromEntries(snap.docs.map(d => [d.id, d.data()])); render(); });
+}
+setInterval(sincronizza, 5000);
+function patchGiallo(g) { const { assign, narrator, ...resto } = g; return resto; }
 async function patch(p) {
+  if (p.giallo) p = { ...p, giallo: patchGiallo(p.giallo) }; // chi interpreta chi sta in capodanno/assegnazione
   try { await setDoc(stateRef, p, { merge: true }); error = ''; }
   catch (e) { error = 'Salvataggio non riuscito (' + e.code + '). Controlla la connessione e riprova.'; render(); }
 }
@@ -76,7 +204,7 @@ function h(tag, attrs, ...kids) {
   return el;
 }
 const go = t => { tab = t; confirm = null; flow = null; error = ''; render(); window.scrollTo(0, 0); };
-const myBallot = () => me && ballots.find(b => b.id === slug(me));
+const myBallot = () => me && schede.includes(slug(me));
 
 /* ---------- schermate ---------- */
 function screenChi() {
@@ -85,7 +213,13 @@ function screenChi() {
   return [h('div', { class: 'box' },
     h('h3', {}, 'Benvenuto'), h('h2', {}, 'Chi sei?'),
     h('p', { class: 'sub' }, 'Tocca il tuo nome: il telefono se lo ricorda.'),
-    h('div', { class: 'names' }, state.people.map(p => h('button', { class: 'name', onclick: () => { me = p; save('me', p); go(HOME); } }, p))))];
+    h('div', { class: 'names' }, state.people.map(p => h('button', { class: 'name', onclick: () => scegliNome(p) }, p))))];
+}
+
+async function scegliNome(p) {
+  if (!uid) return;
+  try { await collega(p); me = p; save('me', p); collegato = true; dimentica(); go(HOME); sincronizza(); }
+  catch (e) { error = 'Il nome ' + p + ' è già collegato a un altro telefono. Se sei tu, chiedi all’organizzatore di sbloccarlo.'; render(); }
 }
 
 // spunte della spesa condivise tra tutti i telefoni: un campo per voce, così due persone che spuntano insieme non si sovrascrivono
@@ -199,7 +333,7 @@ function screenOscar() {
     h('p', { class: 'sub' }, 'Si vota il 1° gennaio. Le categorie:'),
     h('div', { class: 'list' }, CATEGORIES.map(c => h('div', { class: 'item' }, h('b', {}, c.kind === 'dish' ? 'Piatto' : c.kind === 'auto' ? 'Dalle accuse' : c.kind === 'torneo' ? 'Dal torneo' : 'Persona'), h('span', {}, c.label)))))];
   if (myBallot()) return [h('div', { class: 'box reveal' }, h('h3', {}, 'Scheda nell’urna'), h('h2', {}, 'Hai votato'),
-    h('p', { class: 'sub' }, `Hanno votato ${ballots.length} su ${state.people.length}. Le buste si aprono tutti insieme.`))];
+    h('p', { class: 'sub' }, `Hanno votato ${schede.length} su ${state.people.length}. Le buste si aprono tutti insieme.`))];
   if (!flow) return [h('div', { class: 'box' }, h('h3', {}, 'Urne aperte'), h('h2', {}, 'Tocca a te, ' + me),
     h('p', { class: 'sub' }, `${cats.length} categorie, voto segreto. Non puoi votare te stesso né la tua squadra, e dopo aver imbucato non si cambia.`),
     h('button', { class: 'btn big', onclick: () => { flow = { i: 0, votes: {} }; render(); } }, 'Inizia a votare'))];
@@ -218,9 +352,14 @@ function screenOscar() {
     h('button', { class: 'btn big', onclick: castVote }, 'Imbuca la scheda'),
     h('button', { class: 'btn ghost big', onclick: () => { flow.i = 0; render(); } }, 'Correggi'))];
 }
+// la scheda non si salva: si aggiunge un voto ai totali di ogni categoria e si segna solo che hai votato
 async function castVote() {
-  const body = { voter: me, votes: flow.votes, at: new Date().toISOString() };
-  try { await setDoc(doc(db, 'ballots', slug(me)), body); flow = null; render(); }
+  const voti = {}; const campi = [];
+  for (const [c, v] of Object.entries(flow.votes)) if (v) { voti[c] = v; campi.push(new FieldPath('valori', c, v), increment(1)); }
+  const b = writeBatch(db);
+  b.set(doc(db, 'schede', slug(me)), {});
+  b.update(doc(db, 'oscar', 'conteggi'), 'ultimo', voti, ...campi);
+  try { await b.commit(); flow = null; render(); }
   catch (e) { error = 'La scheda non è stata salvata (' + e.code + '). Se avevi già votato non puoi rivotare.'; render(); }
 }
 
@@ -238,7 +377,7 @@ function esito(c) {
     const d = detectives(accuse.filter(a => a.voter !== state.giallo.narrator), GIALLO.culprit);
     return { nomi: d.slice(0, 3).map(x => x.voter), vincitori: d.length ? [d[0].voter] : [], dopo: d.slice(1), persone: d.length ? [d[0].voter] : [], d };
   }
-  const t = tally(ballots, c.id);
+  const t = tallyConteggi(conteggi, c.id);
   const nome = v => c.kind === 'dish' && dishById(v) ? dishById(v).label + ' (' + dishById(v).country + ')' : v;
   const squadre = c.kind === 'dish' ? [...new Set(t.winners.map(v => dishById(v)?.menu))].map(m => (state.teams || []).find(x => x.menu === m)).filter(Boolean) : [];
   return { t, nome, squadre, nomi: nominations(t.rows).map(r => nome(r[0])).sort((x, y) => x.localeCompare(y)),
@@ -255,7 +394,7 @@ function prossimoPresentatore(e) {
 }
 function apriBusta(c) {
   const e = esito(c);
-  patch({ revealed: [...state.revealed, c.id], revealedAt: { ...state.revealedAt, [c.id]: new Date().toISOString() }, presenter: prossimoPresentatore(e) });
+  patch({ revealed: [...state.revealed, c.id], revealedAt: { ...state.revealedAt, [c.id]: new Date(adesso()).toISOString() }, presenter: prossimoPresentatore(e) });
 }
 // conti alla rovescia: aggiorna solo i numeri, e ridisegna quando una fase finisce
 let ticker = null;
@@ -264,7 +403,7 @@ function tick(on) {
     const els = document.querySelectorAll('[data-end]');
     if (!els.length || (tab !== 'oscar' && tab !== 'giochi')) return tick(false);
     for (const el of els) {
-      const left = +el.dataset.end - Date.now();
+      const left = +el.dataset.end - adesso();
       if (left <= 0) return render();
       if (el.dataset.dur) el.style.width = left / +el.dataset.dur * 100 + '%';
       else el.textContent = Math.ceil(left / 1000) + (el.dataset.s ? ' s' : '');
@@ -288,7 +427,7 @@ function screenSpoglio(cats) {
     const e = esito(c);
     const kids = [h('h3', {}, c.label)];
     if (open) {
-      const t0 = Date.parse(state.revealedAt[c.id] || 0) || 0, dt = Date.now() - t0;
+      const t0 = Date.parse(state.revealedAt[c.id] || 0) || 0, dt = adesso() - t0;
       {
         kids.push(h('p', { class: 'winner' }, e.vincitori.length ? e.vincitori.join(' e ') : c.kind === 'auto' ? 'Nessuno' : e.punti ? 'Nessun punto' : 'Nessun voto'));
         if (c.kind === 'auto') {
@@ -325,7 +464,7 @@ function screenSpoglio(cats) {
 function charById(id) { return GIALLO.characters.find(c => c.id === id); }
 // nome, ruolo e ritratto del personaggio secondo il sesso di chi lo interpreta
 function pers(a) {
-  const c = charById(a.c), s = state.sesso[a.p], n = NOMI[a.c];
+  const c = charById(a.c) || { name: '', role: '' }, s = state.sesso[a.p], n = NOMI[a.c];
   return { name: s && n ? n[s][0] : c.name, role: s && n ? n[s][1] : c.role, key: s ? a.c + '-' + s : null, sesso: s };
 }
 function ritratto(key, cls) {
@@ -366,10 +505,11 @@ function galleria(list, withNarrator) {
 // i cartellini li stampa il narratore: nell’app non si scaricano
 function svgEl(svg, cls) { const d = h('div', { class: cls }); d.innerHTML = svg; return d; }
 const myChar = () => { const a = state.giallo.assign.find(x => x.p === me); return a && charById(a.c); };
-const myAccusa = () => me && accuse.find(a => a.id === slug(me));
+const myAccusa = () => me && miaAccusa;
 
 function screenGiallo() {
   const g = state.giallo; const out = [];
+  if (!dati.pubblico) return [h('div', { class: 'box' }, h('h3', {}, 'Cena con delitto · 31 sera'), h('h2', {}, GIALLO.title), h('p', { class: 'sub' }, 'Caricamento…'))];
   // prima del ritrovamento i giocatori non sanno ancora che Ottavio morirà
   const morto = !!g.call || g.round > 0;
   const prologo = GIALLO.setting.split(' Dopo il brindisi')[0];
@@ -380,7 +520,8 @@ function screenGiallo() {
   }
   if (me && me === g.narrator) return [...out, ...screenNarratore()];
   const c = myChar();
-  if (c) {
+  if (c && !c.goal) out.push(h('div', { class: 'box' }, h('p', { class: 'sub' }, 'Caricamento della tua scheda…')));
+  else if (c) {
     const x = pers(state.giallo.assign.find(a => a.p === me));
     out.push(h('div', { class: 'box gold reveal' }, h('h3', {}, 'Il tuo personaggio · ' + x.role), h('p', { class: 'big-dish' }, x.name),
       h('p', {}, genere(c.intro, x.sesso, c.id)),
@@ -389,23 +530,23 @@ function screenGiallo() {
     if (!morto) { const bo = boxOutfit(c.id, x.sesso); if (bo) out.push(bo); }
     if (g.call && g.call.to === me && !g.allarme && g.round === 0) out.push(h('div', { class: 'box gold' }, h('h3', {}, 'Nello studio'),
       h('p', {}, 'Quando trovi il maestro, premi qui e grida: «Il maestro è morto!»'),
-      h('button', { class: 'btn big', onclick: () => patch({ giallo: { ...state.giallo, allarme: { at: Date.now() } } }) }, 'Allarme!')));
+      h('button', { class: 'btn big', onclick: () => updateDoc(stateRef, { 'giallo.allarme': { at: adesso() } }).catch(e => { error = 'Allarme non partito (' + e.code + '). Riprova.'; render(); }) }, 'Allarme!')));
     if (!morto) out.push(h('div', { class: 'box' }, h('p', { class: 'sub' }, 'Goditi l’aperitivo nei panni del tuo personaggio. Il resto arriva sul telefono durante la serata.')));
     if (mosseAttive(g) && GIALLO.mosse[c.id]) out.push(boxMosse(c.id));
     else if (!morto && g.round === 0 && !g.via) out.push(h('div', { class: 'box gold' }, h('h3', {}, 'L’ora che conta'),
       h('p', {}, 'Fino al discorso del maestro vale l’ora vera. Dal discorso in poi guarda solo il telefono: quando il maestro dà il via, qui parte l’orologio della villa (dalle 19:20, a metà velocità) e ti avvisa quando tocca a te. Dal via all’allarme ti muovi solo quando te lo dice l’orologio: niente bagno, niente giri per casa.')));
-    if (!morto && g.task && g.task.to === me) out.push(h('div', { class: 'box' }, h('h3', {}, 'La tua missione · non mostrarla'), h('div', { class: 'sub' }, passiMissione())));
+    if (!morto && g.task && c.missione) out.push(h('div', { class: 'box' }, h('h3', {}, 'La tua missione · non mostrarla'), h('div', { class: 'sub' }, passiMissione())));
     else {
       out.push(h('div', { class: 'box reveal' }, h('h3', {}, 'Il tuo segreto · non mostrarlo'), h('p', {}, genere(c.secret, x.sesso, c.id)),
         c.where ? h('h3', {}, 'Dove eri davvero · 19:20–19:35') : null, c.where ? h('p', {}, genere(c.where, x.sesso, c.id)) : null,
         h('h3', {}, 'Il tuo obiettivo'), h('p', {}, genere(c.goal, x.sesso, c.id))));
-      const sbloccati = c.clues.slice(0, g.round);
+      const sbloccati = c.clues.slice(0, g.round).filter(Boolean);
       if (sbloccati.length) out.push(h('div', { class: 'box' }, h('h3', {}, sbloccati.length === 1 ? 'Il tuo indizio' : 'I tuoi indizi'),
         h('div', { class: 'list' }, sbloccati.map((t, i) => h('div', { class: 'item' + (i === sbloccati.length - 1 ? ' reveal' : '') }, h('b', {}, 'Giro ' + (i + 1)), h('span', {}, genere(t, x.sesso, c.id)))))));
       const tel = [...telefonateDi(c.id), ...telefonateFatte()];
       if (tel.length) out.push(h('div', { class: 'box' }, h('h3', {}, tel.length === 1 ? (tel[0].uscita ? 'La tua telefonata' : 'La telefonata che hai ricevuto') : 'Le tue telefonate'),
         ...tel.map(t => h('div', { style: 'display:flex;flex-direction:column;gap:6px' }, h('strong', {}, t.from + ' · ' + t.role),
-          h('audio', { controls: true, preload: 'none', src: './telefonate/' + t.id + '.mp3', style: 'width:100%' }),
+          h('audio', { controls: true, preload: 'none', src: audioDi(t), style: 'width:100%' }),
           h('p', { class: 'small' }, '«' + genere(t.text, x.sesso, c.id) + '»')))));
       if (g.round >= 1 && !g.solved) out.push(boxTelefono());
     }
@@ -466,6 +607,7 @@ function boxStanze() {
 function screenNarratore() {
   const g = state.giallo; const out = [];
   const O = GIALLO.ottavio;
+  if (!O) return [h('div', { class: 'box' }, h('p', { class: 'sub' }, 'Caricamento del copione…'))];
   out.push(h('div', { class: 'box gold' }, ritratto('ottavio'), h('h3', {}, 'Il tuo ruolo · narratore'), h('p', { class: 'big-dish' }, O.name),
     h('p', { style: 'font-size:16px;font-weight:600' }, 'Il tuo cartellino: ' + ACCESSORI.ottavio.cosa),
     h('p', {}, 'Nel prologo sei vivo: accogli gli ospiti, brindi e muori. Poi torni come fantasma e guidi la serata. Giri, accuse e soluzione si comandano dalla Regia.'),
@@ -483,12 +625,12 @@ function screenNarratore() {
     h('div', { class: 'list' }, (GIALLO.calls || []).map(t => { const a = g.assign.find(x => x.c === t.to);
       return h('div', { class: 'item' }, h('b', {}, 'Giro ' + t.round), h('span', { style: 'display:flex;flex-direction:column;gap:6px' },
         h('strong', {}, t.numero ? 'Si chiama ' + t.from + ' dal Telefono della villa, numero ' + t.numero.replace(/^(\d{4})(\d{2})(\d{2})(\d{2})$/, '$1 $2 $3 $4') + ' (biglietto nello studio)' : t.from + ' chiama ' + (a ? a.p + ' (' + pers(a).role.toLowerCase() + ')' : charById(t.to).role.toLowerCase() + ': non assegnato, leggila tu')),
-        h('audio', { controls: true, preload: 'none', src: './telefonate/' + t.id + '.mp3', style: 'width:100%' }), h('span', { class: 'small' }, '«' + t.text + '»'))); }))));
+        h('audio', { controls: true, preload: 'none', src: audioDi(t), style: 'width:100%' }), h('span', { class: 'small' }, '«' + t.text + '»'))); }))));
   out.push(boxCartina());
   out.push(boxStanze());
   const ca = g.assign.find(a => a.c === GIALLO.culprit); const who = ca?.p;
   out.push(h('div', { class: 'envelope' }, h('h3', {}, 'Solo per te · la soluzione'),
-    h('p', { class: 'winner' }, (ca ? pers(ca).name : charById(GIALLO.culprit).name) + (who ? ' (' + who + ')' : '')), h('p', {}, altri(GIALLO.solution))));
+    h('p', { class: 'winner' }, (ca ? pers(ca).name : charById(GIALLO.culprit)?.name || '') + (who ? ' (' + who + ')' : '')), h('p', {}, altri(GIALLO.solution))));
   if (g.accuse || g.solved) out.push(...boxSoluzioneConteggio());
   out.push(h('div', { class: 'box' }, h('h3', {}, 'Gli ospiti della villa'), galleria(g.assign, false),
     h('div', { class: 'list' }, g.assign.map(a => { const x = pers(a); return h('div', { class: 'item' }, h('b', {}, a.p), h('span', {}, h('strong', {}, x.name + ': '), 'cartellino ' + ACCESSORI[a.c].cosa.toLowerCase() + (x.sesso === 'F' ? ' (versione F)' : ' (versione M)'))); }))));
@@ -496,7 +638,7 @@ function screenNarratore() {
     h('div', { class: 'list' }, g.assign.map(a => { const x = pers(a); return h('div', { class: 'item' }, h('b', {}, a.p), h('span', {}, h('strong', {}, x.role + ': '), genere(charById(a.c).where || '', x.sesso, a.c))); }))));
   return out;
 }
-const nomeDi = id => { const a = state.giallo.assign.find(x => x.c === id); return a ? pers(a).name : charById(id).name; };
+const nomeDi = id => { const a = state.giallo.assign.find(x => x.c === id); return a ? pers(a).name : charById(id)?.name || ''; };
 function boxSoluzioneConteggio() {
   const t = {}; for (const a of accuse) t[a.suspect] = (t[a.suspect] || 0) + 1;
   const rows = Object.entries(t).sort((a, b) => b[1] - a[1]); const top = rows.length ? rows[0][1] : 0;
@@ -508,7 +650,7 @@ let suspect = null;
 function boxAccusa() {
   const mine = myAccusa();
   if (mine) return [h('div', { class: 'box reveal' }, h('h3', {}, 'Accusa registrata'), h('h2', {}, 'Hai accusato ' + nomeDi(mine.suspect)),
-    h('p', { class: 'sub' }, `Hanno accusato ${accuse.length} su ${state.giallo.assign.length}. La soluzione arriva tra poco.`))];
+    h('p', { class: 'sub' }, `Hanno accusato ${accuseFatte.length} su ${state.giallo.assign.length}. La soluzione arriva tra poco.`))];
   const myId = state.giallo.assign.find(x => x.p === me)?.c;
   return [h('div', { class: 'box' }, h('h3', {}, 'Le accuse'), h('h2', {}, 'Chi ha ucciso Ottavio?'),
     h('p', { class: 'sub' }, 'Una sola accusa, segreta e definitiva.'),
@@ -517,7 +659,10 @@ function boxAccusa() {
     h('button', { class: 'btn big', disabled: !suspect, onclick: castAccusa }, 'Accusa'))];
 }
 async function castAccusa() {
-  try { await setDoc(doc(db, 'accuse', slug(me)), { voter: me, suspect, at: new Date().toISOString() }); suspect = null; render(); }
+  const b = writeBatch(db);
+  b.set(doc(db, 'accuse', slug(me)), { voter: me, suspect, at: new Date(adesso()).toISOString() });
+  b.set(doc(db, 'accuse_fatte', slug(me)), {});
+  try { await b.commit(); suspect = null; render(); }
   catch (e) { error = 'L’accusa non è stata salvata (' + e.code + '). Se avevi già accusato non puoi cambiarla.'; render(); }
 }
 function boxSoluzione() {
@@ -533,19 +678,21 @@ function boxSoluzione() {
 
 function screenRegia() {
   if (!admin) {
-    const pin = h('input', { type: 'password', id: 'pin', inputmode: 'numeric', placeholder: 'Codice regia', autocomplete: 'off' });
-    const tryPin = () => { if (pin.value === ADMIN_PIN) { admin = true; save('admin', '1'); render(); } else { pin.value = ''; error = 'Codice sbagliato.'; render(); } };
-    pin.addEventListener('keydown', e => { if (e.key === 'Enter') tryPin(); });
+    // la regia la riconoscono le regole di Firestore dall'UID di questo telefono: niente codici nel browser
+    const copia = () => { try { navigator.clipboard.writeText(uid); error = ''; } catch {} render(); };
     return [h('div', { class: 'box' }, h('h3', {}, 'Regia'), h('h2', {}, 'Solo per l’organizzatore'),
-      h('div', { class: 'row' }, pin, h('button', { class: 'btn', onclick: tryPin }, 'Entra')))];
+      adminOk ? h('button', { class: 'btn', onclick: () => { admin = true; save('admin', null); sincronizza(); render(); } }, 'Entra')
+        : h('p', { class: 'sub' }, 'Questo telefono non è abilitato alla regia.'),
+      uid ? h('p', { class: 'small' }, 'UID di questo telefono: ', h('strong', { style: 'overflow-wrap:anywhere;user-select:all' }, uid)) : null,
+      uid && !adminOk ? h('button', { class: 'btn ghost', onclick: copia }, 'Copia l’UID') : null)];
   }
   const out = [];
   // a tavola: avviso a tutti i telefoni con l'app aperta
-  const ultimo = state.tavola && Date.now() - state.tavola.at < 30 * 60000;
+  const ultimo = state.tavola && adesso() - state.tavola.at < 30 * 60000;
   out.push(h('div', { class: 'box' }, h('h3', {}, 'A tavola'),
     h('p', { class: 'sub' }, 'Fa comparire a tutti un avviso a schermo intero e fa vibrare il telefono. Arriva a chi ha l’app aperta.'),
     ultimo ? h('p', { class: 'small' }, 'Ultimo avviso alle ' + new Date(state.tavola.at).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }) + '.') : null,
-    h('button', { class: 'btn', onclick: () => patch({ tavola: { at: Date.now() } }) }, 'A tavola!')));
+    h('button', { class: 'btn', onclick: () => patch({ tavola: { at: adesso() } }) }, 'A tavola!')));
   // partecipanti
   const inp = h('input', { type: 'text', id: 'nuovo', placeholder: 'Nome (es. Giulia)', maxlength: '30', autocomplete: 'off' });
   const add = async () => { const n = inp.value.trim(); if (!n || state.people.some(p => slug(p) === slug(n))) { inp.value = ''; return; }
@@ -559,7 +706,8 @@ function screenRegia() {
         onclick: () => patch({ sesso: { ...state.sesso, [p]: s } }) }, s))),
       locked ? null : h('button', { 'aria-label': 'Togli ' + p, onclick: () => patch({ people: state.people.filter(x => x !== p) }) }, '×'))))
       : h('p', { class: 'sub' }, 'Aggiungi i nomi: compariranno a tutti nella schermata “Chi sei?”.'),
-    state.people.some(p => !state.sesso[p]) ? h('p', { class: 'small' }, 'Tocca M o F accanto a ogni nome: serve per il nome e il ritratto del personaggio nel giallo.') : null));
+    state.people.some(p => !state.sesso[p]) ? h('p', { class: 'small' }, 'Tocca M o F accanto a ogni nome: serve per il nome e il ritratto del personaggio nel giallo.') : null,
+    boxCollegati()));
   // sorteggio
   if (!SOLO) out.push(h('div', { class: 'box' }, h('h3', {}, 'Sorteggio squadre e menu'),
     h('p', { class: 'sub' }, locked ? 'Squadre estratte: ognuno vede solo la sua squadra e il suo menu.' : `Con ${state.people.length} persone escono ${Math.min(MENUS.length, state.people.length)} squadre, ognuna con un menu.`),
@@ -572,52 +720,52 @@ function screenRegia() {
   // giallo
   const g = state.giallo;
   const gBtns = [];
-  if (confirm === 'gassign') gBtns.push(h('button', { class: 'btn', onclick: () => { confirm = null; patch({ giallo: { ...g, narrator: me, assign: assignCharacters(state.people, GIALLO.order, me) } }); } }, g.assign.length ? 'Sì, riassegna' : 'Sì, assegna'),
+  if (confirm === 'gassign') gBtns.push(h('button', { class: 'btn', onclick: () => { confirm = null; salvaAssegnazione(assignCharacters(state.people, GIALLO.order, me, GIALLO.cast), me); } }, g.assign.length ? 'Sì, riassegna' : 'Sì, assegna'),
     h('button', { class: 'btn ghost', onclick: () => { confirm = null; render(); } }, 'Annulla'));
-  else if (g.round === 0) gBtns.push(h('button', { class: 'btn', disabled: state.people.length < 3 || !me, onclick: () => { confirm = 'gassign'; render(); } }, g.assign.length ? 'Riassegna i personaggi' : 'Assegna i personaggi'));
+  else if (g.round === 0) gBtns.push(h('button', { class: 'btn', disabled: state.people.length < 3 || !me || !GIALLO.order.length, onclick: () => { confirm = 'gassign'; render(); } }, g.assign.length ? 'Riassegna i personaggi' : 'Assegna i personaggi'));
   const callee = GIALLO.callOrder.map(id => g.assign.find(a => a.c === id)).find(Boolean);
-  if (g.assign.length && g.round === 0 && callee) gBtns.push(h('button', { class: g.call ? 'btn ghost' : 'btn', onclick: () => patch({ giallo: { ...g, call: { to: callee.p, at: Date.now() } } }) },
+  if (g.assign.length && g.round === 0 && callee) gBtns.push(h('button', { class: g.call ? 'btn ghost' : 'btn', onclick: () => patch({ giallo: { ...g, call: { to: callee.p, at: adesso() } } }) },
     g.call ? 'Rimanda l’avviso a ' + callee.p : 'Manda ' + callee.p + ' nello studio'));
-  if (g.call && g.round === 0 && !g.allarme) gBtns.push(h('button', { class: 'btn ghost', onclick: () => patch({ giallo: { ...g, allarme: { at: Date.now() } } }) }, 'Dai tu l’allarme a tutti'));
+  if (g.call && g.round === 0 && !g.allarme) gBtns.push(h('button', { class: 'btn ghost', onclick: () => patch({ giallo: { ...g, allarme: { at: adesso() } } }) }, 'Dai tu l’allarme a tutti'));
   // durante l'aperitivo: il colpevole va a svuotare davvero la boccetta del medico
   const killer = g.assign.find(a => a.c === GIALLO.culprit);
-  if (killer && g.round === 0 && !g.call) gBtns.push(h('button', { class: g.task ? 'btn ghost' : 'btn', onclick: () => patch({ giallo: { ...g, task: { to: killer.p, at: Date.now() } } }) },
+  if (killer && g.round === 0 && !g.call) gBtns.push(h('button', { class: g.task ? 'btn ghost' : 'btn', onclick: () => patch({ giallo: { ...g, task: { at: adesso() } } }) },
     g.task ? 'Rimanda la missione a ' + killer.p : 'Manda ' + killer.p + ' a svuotare la boccetta'));
   const ugiPronta = !killer || (g.task && g.task.done);
   if (g.assign.length && g.round === 0 && !g.allarme && !g.via && !ugiPronta && confirm !== 'gvia') gBtns.push(
     h('button', { class: 'btn', disabled: true }, g.task ? 'Via! · aspetta che ' + killer.p + ' prema «Fatto»' : 'Via! · prima manda ' + killer.p + ' a svuotare la boccetta'),
     h('button', { class: 'btn ghost', onclick: () => { confirm = 'gvia'; render(); } }, 'Via lo stesso'));
   else if (g.assign.length && g.round === 0 && !g.allarme) gBtns.push(confirm === 'gvia'
-    ? h('button', { class: 'btn', onclick: () => { confirm = null; patch({ giallo: { ...g, via: Date.now() } }); } }, g.via ? 'Sì, riparti dalle 19:20' : 'Sì, via!')
+    ? h('button', { class: 'btn', onclick: () => { confirm = null; patch({ giallo: { ...g, via: adesso() } }); } }, g.via ? 'Sì, riparti dalle 19:20' : 'Sì, via!')
     : h('button', { class: g.via ? 'btn ghost' : 'btn', onclick: () => { confirm = 'gvia'; render(); } }, g.via ? 'Orologio della villa: ' + oraVilla(g) + ' · riparti da capo' : 'Via! Partono le mosse'));
   if (g.assign.length && g.round < 3) gBtns.push(h('button', { class: g.round === 0 ? 'btn ghost' : 'btn', onclick: () => patch({ giallo: { ...g, round: g.round + 1 } }) }, 'Sblocca il giro ' + (g.round + 1)));
   if (g.round === 3 && !g.accuse) gBtns.push(h('button', { class: 'btn', onclick: () => patch({ giallo: { ...g, accuse: true } }) }, 'Apri le accuse'));
   if (g.accuse && !g.solved) gBtns.push(confirm === 'gsolve'
     ? h('button', { class: 'btn', onclick: () => { confirm = null; patch({ giallo: { ...g, solved: true } }); go('giallo'); } }, 'Sì, rivela la soluzione')
-    : h('button', { class: 'btn', disabled: !accuse.length, onclick: () => { confirm = 'gsolve'; render(); } }, 'Rivela la soluzione'));
-  const accused = new Set(accuse.map(a => a.id));
+    : h('button', { class: 'btn', disabled: !accuseFatte.length, onclick: () => { confirm = 'gsolve'; render(); } }, 'Rivela la soluzione'));
+  const accused = new Set(accuseFatte);
   const mancanoG = g.assign.filter(a => !accused.has(slug(a.p))).map(a => a.p);
   out.push(h('div', { class: 'box' }, h('h3', {}, 'Cena con delitto'),
     !me ? h('p', { class: 'small' }, 'Prima scegli il tuo nome in “Chi sei?”: sarai il narratore e non riceverai un personaggio.') : null,
-    h('p', { class: 'sub' }, !g.assign.length ? `Si assegnano da soli giovedì 17 dicembre alle 9:00, quando si apre l’app; puoi anche farlo prima da qui. Tu sei il narratore; per gli altri ${Math.max(0, state.people.length - (me ? 1 : 0))} servono ${Math.min(Math.max(0, state.people.length - (me ? 1 : 0)), GIALLO.order.length)} personaggi su ${GIALLO.order.length}.`
-      : g.solved ? 'Soluzione rivelata.' : g.accuse ? `Accuse: ${accuse.length} su ${g.assign.length}.` : g.round ? `Giro ${g.round} di 3 sbloccato.` : `${g.assign.length} personaggi assegnati: ognuno vede il suo nell’app.`),
+    h('p', { class: 'sub' }, !g.assign.length ? `Assegnali da qui quando vuoi: i giocatori li vedono da giovedì 17 dicembre alle 9:00 (se non li hai assegnati, lo fa il tuo telefono quando apri l’app dopo quell’ora). Tu sei il narratore; per gli altri ${Math.max(0, state.people.length - (me ? 1 : 0))} servono ${Math.min(Math.max(0, state.people.length - (me ? 1 : 0)), GIALLO.order.length)} personaggi su ${GIALLO.order.length}.`
+      : g.solved ? 'Soluzione rivelata.' : g.accuse ? `Accuse: ${accuseFatte.length} su ${g.assign.length}.` : g.round ? `Giro ${g.round} di 3 sbloccato.` : `${g.assign.length} personaggi assegnati: ognuno vede il suo nell’app.`),
     g.accuse && !g.solved && mancanoG.length ? h('p', { class: 'small' }, 'Mancano: ' + mancanoG.join(', ')) : null,
     g.assign.length ? h('p', { class: 'small' }, 'Narratore: ' + (g.narrator || '—') + '. La sera della cena segui il copione nella scheda Giallo e sblocca un giro a ogni portata.') : null,
     h('div', { class: 'row' }, gBtns)));
   // urne
-  const voted = new Set(ballots.map(b => b.id));
+  const voted = new Set(schede);
   const missing = state.people.filter(p => !voted.has(slug(p)));
   if (!SOLO) out.push(h('div', { class: 'box' }, h('h3', {}, 'Oscar'),
     h('div', { class: 'row', style: 'justify-content:space-between' }, h('span', {}, state.opened ? 'Buste aperte' : state.votingOpen ? 'Urne aperte' : 'Urne chiuse'),
-      h('span', { class: 'count' }, `${ballots.length} su ${state.people.length} schede`)),
-    h('div', { class: 'meter' }, h('i', { style: `width:${state.people.length ? ballots.length / state.people.length * 100 : 0}%` })),
+      h('span', { class: 'count' }, `${schede.length} su ${state.people.length} schede`)),
+    h('div', { class: 'meter' }, h('i', { style: `width:${state.people.length ? schede.length / state.people.length * 100 : 0}%` })),
     state.votingOpen && !state.opened && missing.length ? h('p', { class: 'small' }, 'Mancano: ' + missing.join(', ')) : null,
-    !state.votingOpen && !state.opened ? h('button', { class: 'btn', disabled: state.people.length < 2, onclick: () => patch({ votingOpen: true }) }, 'Apri le urne') : null,
+    !state.votingOpen && !state.opened ? h('button', { class: 'btn', disabled: state.people.length < 2, onclick: apriUrne }, 'Apri le urne') : null,
     state.votingOpen && !state.opened ? (confirm === 'open'
       ? h('div', { class: 'row' }, h('p', { class: 'sub' }, missing.length ? `Mancano ${missing.length} voti: chi non ha votato non potrà più farlo.` : 'Hanno votato tutti.'),
-          h('button', { class: 'btn', onclick: () => { confirm = null; patch({ opened: true, votingOpen: false }); go('oscar'); } }, 'Apri le buste'),
+          h('button', { class: 'btn', onclick: () => { confirm = null; apriBuste(); go('oscar'); } }, 'Apri le buste'),
           h('button', { class: 'btn ghost', onclick: () => { confirm = null; render(); } }, 'Aspetta'))
-      : h('button', { class: 'btn', disabled: !ballots.length, onclick: () => { confirm = 'open'; render(); } }, 'Chiudi le urne e apri le buste')) : null,
+      : h('button', { class: 'btn', disabled: !schede.length, onclick: () => { confirm = 'open'; render(); } }, 'Chiudi le urne e apri le buste')) : null,
     h('p', { class: 'small' }, 'Chi presenta la cerimonia'),
     h('div', { class: 'sx', style: 'align-self:flex-start;flex-wrap:wrap' }, [['staffetta', 'Staffetta'], ['fisso', 'Sempre lo stesso'], ['sorteggio', 'A sorte'], ['app', 'Tutti']].map(([v, l]) =>
       h('button', { 'aria-pressed': state.presenterMode === v ? 'true' : 'false', onclick: () => patch({ presenterMode: v }) }, l))),
@@ -631,16 +779,67 @@ function screenRegia() {
     confirm === 'reset'
       ? h('div', { class: 'row' }, h('button', { class: 'btn danger', onclick: resetAll }, 'Sì, azzera'), h('button', { class: 'btn ghost', onclick: () => { confirm = null; render(); } }, 'Annulla'))
       : h('button', { class: 'btn ghost', onclick: () => { confirm = 'reset'; render(); } }, 'Azzera')));
-  out.push(h('button', { class: 'btn ghost', onclick: () => { admin = false; save('admin', null); render(); } }, 'Esci dalla regia'));
+  out.push(boxDatiGiallo());
+  out.push(h('button', { class: 'btn ghost', onclick: () => { admin = false; save('admin', '0'); render(); } }, 'Esci dalla regia'));
   return out;
+}
+// ogni nome è legato al primo telefono che lo sceglie: se qualcuno cambia telefono o browser, qui lo sblocchi
+let daSbloccare = '';
+function boxCollegati() {
+  const presi = state.people.filter(p => nomiCollegati[slug(p)]);
+  const sel = h('select', { onchange: ev => { daSbloccare = ev.target.value; render(); } }, h('option', { value: '' }, '—'),
+    presi.map(p => h('option', { value: p, selected: daSbloccare === p ? true : null }, p)));
+  return [h('p', { class: 'small' }, `Collegati a un telefono: ${presi.length} su ${state.people.length}` + (presi.length < state.people.length ? ' (mancano ' + state.people.filter(p => !presi.includes(p)).join(', ') + ')' : '') + '.'),
+    presi.length ? h('div', { class: 'row' }, h('label', { class: 'small' }, 'Sblocca il nome di ', sel),
+      daSbloccare ? conferma('sblocca', 'Sblocca', () => { const p = daSbloccare; daSbloccare = ''; deleteDoc(doc(db, 'nomi', slug(p))).catch(e => { error = 'Non sbloccato (' + e.code + ').'; render(); }); }) : null) : null];
+}
+// testi del giallo: si caricano una volta dal file giallo-dati.json (che non sta nel repository)
+let caricamento = '';
+function boxDatiGiallo() {
+  const file = h('input', { type: 'file', accept: 'application/json,.json', style: 'max-width:100%' });
+  file.addEventListener('change', async () => {
+    const f = file.files[0]; if (!f) return;
+    try {
+      const tutti = Object.entries(JSON.parse(await f.text()));
+      for (let i = 0; i < tutti.length; i += 10) {
+        const b = writeBatch(db);
+        for (const [k, v] of tutti.slice(i, i + 10)) b.set(doc(db, ...k.split('/')), v);
+        caricamento = `Caricati ${Math.min(i + 10, tutti.length)} documenti su ${tutti.length}…`; render();
+        await b.commit();
+      }
+      caricamento = `Fatto: ${tutti.length} documenti caricati.`;
+    } catch (e) { caricamento = 'Caricamento non riuscito (' + (e.code || e.message) + ').'; }
+    render();
+  });
+  return h('div', { class: 'box' }, h('h3', {}, 'Testi del giallo'),
+    h('p', { class: 'sub' }, dati.regia ? 'Caricati in Firestore: personaggi, indizi, telefonate, copione e soluzione.' : 'Non ancora caricati: scegli il file giallo-dati.json.'),
+    h('p', { class: 'small' }, 'Per correggere un testo modifica il file e ricaricalo: sostituisce i documenti con lo stesso nome.'),
+    file, caricamento ? h('p', { class: 'small' }, caricamento) : null);
+}
+// urne: i voti finiscono solo nei totali; prima di aprire le buste si cancella l'ultima scheda arrivata
+async function apriUrne() {
+  const b = writeBatch(db);
+  b.set(doc(db, 'oscar', 'conteggi'), { valori: {} }, { merge: true });
+  b.update(stateRef, { votingOpen: true });
+  try { await b.commit(); error = ''; } catch (e) { error = 'Urne non aperte (' + e.code + ').'; render(); }
+}
+async function apriBuste() {
+  const b = writeBatch(db);
+  b.set(doc(db, 'oscar', 'conteggi'), { ultimo: deleteField() }, { merge: true });
+  b.update(stateRef, { opened: true, votingOpen: false });
+  try { await b.commit(); error = ''; } catch (e) { error = 'Buste non aperte (' + e.code + ').'; render(); }
+}
+// chi interpreta chi: in un documento a parte, che i giocatori leggono solo dal 17 dicembre alle 9:00
+function salvaAssegnazione(assign, narrator) {
+  return setDoc(doc(db, 'capodanno', 'assegnazione'), { assign, narrator, narratoreSlug: narrator ? slug(narrator) : null, chi: Object.fromEntries(assign.map(a => [slug(a.p), a.c])) })
+    .catch(e => { error = 'Assegnazione non salvata (' + e.code + ').'; render(); });
 }
 async function resetAll() {
   confirm = null;
   try {
-    const snap = await getDocs(collection(db, 'ballots'));
-    await Promise.all(snap.docs.map(d => deleteDoc(d.ref)));
-    const snap2 = await getDocs(collection(db, 'accuse'));
-    await Promise.all(snap2.docs.map(d => deleteDoc(d.ref)));
+    for (const c of ['schede', 'accuse', 'accuse_fatte']) { const snap = await getDocs(collection(db, c)); await Promise.all(snap.docs.map(d => deleteDoc(d.ref))); }
+    await deleteDoc(doc(db, 'oscar', 'conteggi'));
+    await salvaAssegnazione([], null);
     azzeraScelte(); await patch({ teams: [], votingOpen: false, opened: false, revealed: [], nominated: [], revealedAt: {}, presenter: null, giallo: NO_GIALLO, tavola: null });
   } catch (e) { error = 'Non sono riuscito ad azzerare (' + e.code + ').'; render(); }
 }
@@ -671,14 +870,14 @@ function segnaPunti(key, gioco, punti) {
 var segnati = {};
 function avanzaGioco() {
   const gg = state.giallo;
-  if (gg && gg.solved && accuse.length) segnaPunti('giallo', 'Giallo', puntiGiallo(accuse, (gg.assign.find(a => a.c === GIALLO.culprit) || {}).p, gg.narrator));
+  if (gg && gg.solved && accuse.length && GIALLO.culprit) segnaPunti('giallo', 'Giallo', puntiGiallo(accuse, (gg.assign.find(a => a.c === GIALLO.culprit) || {}).p, gg.narrator));
   if (state.assassino?.vince) segnaPunti('a' + state.assassino.id, 'Parola assassina', puntiAssassino(state.assassino));
   const g = state.gioco; if (!g) return;
   if (g.tipo === 'impostore' && g.fase === 'svelato') segnaPunti('i' + g.id, 'Impostore', puntiImpostore(g));
   if (g.tipo === 'lupus' && g.fase === 'fine') segnaPunti('l' + g.id, 'Lupus', puntiLupus(g));
   if (g.tipo === 'taboo' && g.fase === 'fine') segnaPunti('t' + g.id, 'Parole vietate', puntiTaboo(g));
   // fine del tempo: chiude chi spiega; se il suo telefono dorme, chiunque dopo 4 secondi
-  if (g.tipo === 'taboo' && g.fase === 'turno' && g.turno && Date.now() > g.turno.fine + (spiega(g) === me ? 0 : 4000)) {
+  if (g.tipo === 'taboo' && g.fase === 'turno' && g.turno && adesso() > g.turno.fine + (spiega(g) === me ? 0 : 4000)) {
     const kt = g.id + ':t:' + g.turno.fine; if (chiuso !== kt) { chiuso = kt; chiudiTurnoTaboo(g); } return;
   }
   const k = g.id + ':' + g.fase + ':' + (typeof g.turno === 'object' ? 0 : g.turno || 0);
@@ -751,7 +950,7 @@ function screenPartita() {
     p.giocatori.length >= 2 ? h('div', { class: 'box' }, h('h3', {}, '3. Chi ha vinto'), info ? h('p', { class: 'small' }, info.nota) : null, nomi('vincitori', p.giocatori)) : null,
     h('div', { class: 'row' }, h('button', { class: 'btn ghost', style: 'flex:1', onclick: () => { partita = null; render(); } }, 'Annulla'),
       h('button', { class: 'btn', style: 'flex:2', disabled: !ok || null, onclick: () => { const q = partita; partita = null;
-        updateDoc(stateRef, { ['torneo.man.' + Date.now()]: { gioco: q.gioco, chi: q.vincitori, pt: PUNTI_VITTORIA, giocatori: q.giocatori, da: me } }).catch(e => { error = 'Partita non salvata (' + e.code + ').'; render(); });
+        updateDoc(stateRef, { ['torneo.man.' + adesso()]: { gioco: q.gioco, chi: q.vincitori, pt: PUNTI_VITTORIA, giocatori: q.giocatori, da: me } }).catch(e => { error = 'Partita non salvata (' + e.code + ').'; render(); });
         render(); } }, 'Salva la partita'))];
 }
 function boxTorneo() {
@@ -962,12 +1161,12 @@ function screenTaboo(g) {
     out.push(h('div', { class: 'box gold' }, h('h3', {}, 'Tocca a ' + nomeSq(g.sq)), h('h2', {}, chi + ' spiega'),
       u ? h('p', { class: 'small' }, `Turno prima: ${nomeSq(u.sq)} +${u.ok || 0} indovinate, −${u.no || 0} vietate, ${u.pass || 0} passate.`) : null,
       h('p', { class: 'sub' }, `${g.durata} secondi per far indovinare più parole possibili alla tua squadra senza dire la parola né quelle vietate (nemmeno pezzi o traduzioni). Indovinata +1, vietata −1, passo gratis. L’altra squadra vede la carta e controlla.`)));
-    if (io) out.push(h('button', { class: 'btn big', onclick: () => setGioco({ ...g, fase: 'turno', turno: { fine: Date.now() + g.durata * 1000, ok: 0, no: 0, pass: 0 } }) }, 'Via! Parte il tempo'));
+    if (io) out.push(h('button', { class: 'btn big', onclick: () => setGioco({ ...g, fase: 'turno', turno: { fine: adesso() + g.durata * 1000, ok: 0, no: 0, pass: 0 } }) }, 'Via! Parte il tempo'));
     else out.push(h('p', { class: 'small' }, 'Il tempo parte quando ' + chi + ' preme «Via» sul suo telefono.'),
       conferma('tsalta', chi + ' non c’è: passa al prossimo', () => setGioco({ ...g, giro: g.giro.map((x, i) => i === g.sq ? x + 1 : x) })));
   }
   if (g.fase === 'turno') {
-    const t = g.turno; const left = t.fine - Date.now(); const [parola, vietate] = cartaTaboo(g);
+    const t = g.turno; const left = t.fine - adesso(); const [parola, vietate] = cartaTaboo(g);
     const vede = io || (mia !== -1 && mia !== g.sq) || !g.players.includes(me);
     out.push(h('div', { class: 'box' }, h('h3', {}, chi + ' spiega · ' + nomeSq(g.sq)),
       h('p', { class: 'winner', style: 'font-size:44px' }, h('span', { 'data-end': String(t.fine), 'data-s': '1' }, Math.max(0, Math.ceil(left / 1000)) + ' s')),
@@ -1052,11 +1251,12 @@ function boxOutfit(id, sesso) {
     h('p', { class: 'small' }, 'Basta quello che hai già nell’armadio: niente da comprare.'));
 }
 /* ---------- app chiusa fino all'apertura ---------- */
-// giovedì 17 dicembre 2026 alle 9:00 ora italiana (UTC+1): due settimane prima del giallo, per pensare all'outfit
+// giovedì 17 dicembre 2026 alle 9:00 ora italiana (UTC+1): due settimane prima del giallo, per pensare all'outfit.
+// Conta l'ora del server (adesso()), non quella del telefono; la stessa data è nelle regole di Firestore.
 const APERTURA = Date.UTC(2026, 11, 17, 8, 0);
-const chiusa = () => Date.now() < APERTURA && !admin;
+const chiusa = () => adesso() < APERTURA && !admin;
 function contoTesto() {
-  const t = Math.max(0, APERTURA - Date.now()); const s = Math.floor(t / 1000);
+  const t = Math.max(0, APERTURA - adesso()); const s = Math.floor(t / 1000);
   const d = Math.floor(s / 86400), o = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
   return [[d, 'giorni', 'giorno'], [o, 'ore', 'ora'], [m, 'minuti', 'minuto'], [x, 'secondi', 'secondo']];
 }
@@ -1084,18 +1284,18 @@ function screenAttesa() {
       h('p', { class: 'sub' }, 'Quel giorno scopri chi sei nel giallo del 31: due settimane per pensare a un outfit adatto al personaggio.')),
     h('div', { class: 'box' }, h('h3', {}, 'Avvisami'), boxNotifiche())];
 }
-// all'apertura il primo telefono che si collega assegna i personaggi (stessa assegnazione fissa della regia)
+// all'apertura, se la regia non li ha ancora assegnati, li assegna il telefono dell'organizzatore (stessa assegnazione fissa della regia)
 let assegnando = false;
 function assegnaSeServe() {
   const g = state.giallo;
-  if (assegnando || Date.now() < APERTURA || g.assign.length || !state.people.includes('Ih')) return;
+  if (assegnando || !adminOk || !GIALLO.order.length || !ascolti.assegn || adesso() < APERTURA || g.assign.length || !state.people.includes('Ih')) return;
   assegnando = true;
-  patch({ giallo: { ...g, narrator: 'Ih', assign: assignCharacters(state.people, GIALLO.order, 'Ih') } }).finally(() => { assegnando = false; });
+  salvaAssegnazione(assignCharacters(state.people, GIALLO.order, 'Ih', GIALLO.cast), 'Ih').finally(() => { assegnando = false; });
 }
 // rivelazione del personaggio, una volta sola per telefono
 function showRivela() {
   const g = state.giallo; const old = document.getElementById('rivela');
-  const a = me && !chiusa() && g.assign.find(x => x.p === me);
+  const a = me && !chiusa() && dati.pubblico && g.assign.find(x => x.p === me);
   const key = a ? me + ':' + a.c : null;
   if (!a || load('rivelato') === key || document.getElementById('chiamata') || g.round > 0 || g.call) { old?.remove(); return; }
   if (old) return;
@@ -1134,15 +1334,16 @@ function render() {
   const head = h('header', {}, h('p', { class: 'eyebrow' }, SOLO ? 'Cena con delitto' : 'Isola Sant’Antonio · 30.12 – 1.1'),
     SOLO ? h('h1', {}, 'Delitto ', h('em', {}, 'a Villa Ferraris')) : h('h1', {}, 'Capodanno ', h('em', {}, 'a Isola')),
     me && tab !== 'chi' ? h('p', { class: 'small' }, 'Sei ', h('strong', {}, me), ' · ',
-      h('button', { class: 'btn ghost', style: 'padding:4px 10px;min-height:32px;font-size:13px', onclick: () => { me = null; save('me', null); go('chi'); } }, 'Non sono io')) : null);
+      h('button', { class: 'btn ghost', style: 'padding:4px 10px;min-height:32px;font-size:13px', onclick: async () => { if (!(await scollega())) return; me = null; save('me', null); dimentica(); go('chi'); } }, 'Non sono io')) : null);
   let body;
   if (!configured) body = [h('div', { class: 'warn' }, 'App non ancora collegata a Firebase: incolla la configurazione in config.js (vedi LEGGIMI).')];
-  else if (!loaded) body = [h('p', { class: 'sub' }, 'Caricamento…')];
+  else if (!loaded || !orologioPronto) body = [h('p', { class: 'sub' }, 'Caricamento…')];
   else if (SOLO && !['chi', 'giallo', 'regia'].includes(tab)) { tab = me ? 'giallo' : 'chi'; body = me ? (chiusa() ? screenAttesa() : screenGiallo()) : screenChi(); }
   else if (tab === 'chi' || (!me && tab !== 'regia')) body = screenChi();
   else if (chiusa() && tab !== 'regia') body = screenAttesa();
   else body = { squadra: screenSquadra, giallo: screenGiallo, oscar: screenOscar, giochi: screenGiochi, regia: screenRegia }[tab]();
-  if (configured && loaded) { const bi = boxInstalla(); if (bi) body = body[0]?.id === 'attesa' ? [body[0], bi, ...body.slice(1)] : [bi, ...body]; }
+  if (configured && loaded && !orologioPronto) body = [h('p', { class: 'sub' }, 'Caricamento…')];
+  if (configured && loaded && orologioPronto) { const bi = boxInstalla(); if (bi) body = body[0]?.id === 'attesa' ? [body[0], bi, ...body.slice(1)] : [bi, ...body]; }
   if (configured && loaded) assegnaSeServe();
   const foot = !admin && tab !== 'regia' && configured ? h('button', { class: 'btn ghost', style: 'align-self:center;font-size:13px;min-height:36px;padding:6px 14px;opacity:.7', onclick: () => go('regia') }, 'Area organizzatore') : null;
   app.replaceChildren(...[head, error ? h('p', { class: 'warn', role: 'alert' }, error) : null, ...body, foot].filter(Boolean));
@@ -1151,7 +1352,7 @@ function render() {
   if (admin) tabs.push(['regia', 'Regia']);
   nav.style.setProperty('--n', tabs.length);
   nav.replaceChildren(...tabs.map(([id, label]) => h('button', { 'aria-current': tab === id ? 'page' : null, onclick: () => go(me || id === 'regia' ? id : 'chi') }, label)));
-  nav.hidden = !configured || (loaded && chiusa());
+  nav.hidden = !configured || !loaded || !orologioPronto || chiusa();
   avanzaGioco();
   showCall();
   showTelefonata();
@@ -1163,7 +1364,7 @@ function render() {
 }
 // orologio della villa: parte col «Via!» alle 19:20 e va a metà velocità (1 minuto della villa = 2 minuti veri)
 function mosseAttive(g) { return !!(g && g.via && g.round === 0 && !g.allarme); }
-function minVilla(g) { return 20 + Math.floor(Math.max(0, Date.now() - g.via) / 120000); }
+function minVilla(g) { return 20 + Math.floor(Math.max(0, adesso() - g.via) / 120000); }
 function oraVilla(g) { return '19:' + String(Math.min(59, minVilla(g))).padStart(2, '0'); }
 function mioIdMosse() {
   const g = state.giallo; if (!me || !g) return null;
@@ -1206,19 +1407,15 @@ setInterval(() => {
   if (box && id) box.replaceWith(boxMosse(id));
   showMossa();
 }, 2000);
-// avviso privato al colpevole durante l'aperitivo: non gli dice ancora che è il colpevole
+// avviso privato al colpevole durante l'aperitivo: i passi arrivano dalla sua scheda segreta e non gli dicono ancora che è il colpevole
 function passiMissione() {
-  return h('ol', { style: 'text-align:left;margin:0;padding-left:22px;display:flex;flex-direction:column;gap:10px' },
-        h('li', {}, 'Adesso: nell’ingresso, sulla poltrona, c’è la borsa del medico. Senza farti vedere, svuota la boccetta nella fialetta che hai in tasca e rimetti la boccetta, vuota, nella borsa. Poi torna in salotto.'),
-        h('li', {}, 'Quando Ottavio dà il via parte l’orologio della villa sul telefono: ti avvisa a ogni ora qui sotto. 19:23: vai nel bagno della zona notte (oltre la porta scorrevole) e aspetta. Verso le 19:25 suona il campanello: aspetta di sentir chiudere la porta di casa e poi quella del salotto.'),
-        h('li', {}, '19:26: prima ascolta. Se nell’ingresso o sulle scale c’è qualcuno, aspetta in bagno che se ne vada (hai tempo fino alle 19:27: alle 19:28 passa Della Valle). Quando è vuoto, versa la fialetta nel bicchierino sul vassoio in cima alle scale e torna subito nella zona notte.'),
-        h('li', {}, '19:27: chiuditi nello sgabuzzino, nascondi la fialetta e aspetta al buio, senza farti sentire.'),
-        h('li', {}, '19:34: scendi nello studio (il maestro sarà già «morto»), prendi la Stella, lascia la vetrina aperta e torna nello sgabuzzino.'),
-        h('li', {}, 'All’allarme: lascia passare chi corre giù dal salotto, entra nel salotto vuoto e nascondi la Stella sotto il fagiano impagliato. Poi, appena senti rientrare dalla porta di casa quelli che erano fuori, unisciti a loro e scendi insieme. Se ti chiedono: eri in camera a incartare il regalo per il maestro.'));
+  const m = myChar(); const passi = (m && m.missione) || [];
+  return h('ol', { style: 'text-align:left;margin:0;padding-left:22px;display:flex;flex-direction:column;gap:10px' }, passi.map(t => h('li', {}, t)));
 }
 function showMissione() {
   const g = state.giallo; const old = document.getElementById('missione');
-  const due = g && g.task && g.task.to === me && !g.call && g.round === 0 && load('task') !== String(g.task.at) && !document.getElementById('chiamata');
+  const mc = myChar();
+  const due = g && g.task && mc && mc.missione && !g.call && g.round === 0 && load('task') !== String(g.task.at) && !document.getElementById('chiamata');
   if (!due) { old?.remove(); return; }
   if (old) return;
   const el = h('div', { id: 'missione', role: 'alertdialog', style: 'position:fixed;inset:0;z-index:45;background:#171C36;display:flex;align-items:flex-start;overflow-y:auto;justify-content:center;padding:calc(24px + env(safe-area-inset-top,0px)) max(20px, env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) max(20px, env(safe-area-inset-left,0px))' },
@@ -1226,13 +1423,13 @@ function showMissione() {
       h('p', { class: 'eyebrow' }, 'Solo per te · non dirlo a nessuno'),
       h('h1', {}, 'Una ', h('em', {}, 'missione')),
       h('div', { style: 'font-size:18px;line-height:1.45' }, passiMissione()),
-      h('button', { class: 'btn big', onclick: () => { save('task', String(g.task.at)); document.getElementById('missione')?.remove(); patch({ giallo: { ...state.giallo, task: { ...state.giallo.task, done: Date.now() } } }); } }, 'Fatto: boccetta svuotata, sono in salotto')));
+      h('button', { class: 'btn big', onclick: () => { save('task', String(g.task.at)); document.getElementById('missione')?.remove(); updateDoc(stateRef, { 'giallo.task.done': adesso() }).catch(e => { error = 'Non salvato (' + e.code + '). Riprova.'; render(); }); } }, 'Fatto: boccetta svuotata, sono in salotto')));
   document.body.append(el);
   try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch {}
 }
 function showTavola() {
   const t = state.tavola; const old = document.getElementById('tavola');
-  const due = t && Date.now() - t.at < 15 * 60000 && load('tavola') !== String(t.at) && !document.getElementById('chiamata') && !document.getElementById('missione');
+  const due = t && adesso() - t.at < 15 * 60000 && load('tavola') !== String(t.at) && !document.getElementById('chiamata') && !document.getElementById('missione');
   if (!due) { old?.remove(); return; }
   if (old) return;
   const ok = () => { save('tavola', String(t.at)); document.getElementById('tavola')?.remove(); };
@@ -1247,18 +1444,17 @@ function showTavola() {
 }
 function showAllarme() {
   const g = state.giallo; const old = document.getElementById('allarme');
-  const killer = g && g.assign.find(a => a.c === GIALLO.culprit);
   const due = g && g.allarme && me && me !== g.narrator && !(g.call && g.call.to === me) && g.assign.some(a => a.p === me)
-    && Date.now() - g.allarme.at < 10 * 60000 && load('allarme') !== String(g.allarme.at);
+    && adesso() - g.allarme.at < 10 * 60000 && load('allarme') !== String(g.allarme.at);
   if (!due) { old?.remove(); return; }
   if (old) return;
-  const ugi = killer && killer.p === me;
+  const mc = myChar(); const ugi = mc && mc.allarme;
   const ok = () => { save('allarme', String(g.allarme.at)); document.getElementById('allarme')?.remove(); };
   const el = h('div', { id: 'allarme', role: 'alertdialog', style: 'position:fixed;inset:0;z-index:48;background:#171C36;display:flex;align-items:center;justify-content:center;padding:calc(24px + env(safe-area-inset-top,0px)) max(20px, env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) max(20px, env(safe-area-inset-left,0px))' },
     h('div', { class: 'wrap reveal', style: 'text-align:center;gap:20px' },
       h('p', { class: 'eyebrow' }, 'Villa Ferraris'),
       h('h1', {}, 'Il maestro ', h('em', {}, 'è morto!')),
-      h('p', { style: 'font-size:19px;line-height:1.5' }, ugi ? 'Lascia passare chi corre giù dal salotto, entra nel salotto vuoto e nascondi la Stella sotto il fagiano. Poi scendi insieme a chi rientra da fuori.' : 'Correte tutti giù nello studio, adesso. Chi è fuori rientra dalla porta di casa.'),
+      h('p', { style: 'font-size:19px;line-height:1.5' }, ugi || 'Correte tutti giù nello studio, adesso. Chi è fuori rientra dalla porta di casa.'),
       h('button', { class: 'btn big', onclick: ok }, ugi ? 'Ok' : 'Corro')));
   document.body.append(el);
   try { navigator.vibrate && navigator.vibrate([500, 150, 500, 150, 500]); } catch {}
@@ -1266,6 +1462,10 @@ function showAllarme() {
 // telefonate dei personaggi che non sono alla festa: arrivano quando si sblocca il loro giro
 function telefonateDi(id) { return (GIALLO.calls || []).filter(t => t.to === id && t.round <= (state.giallo.round || 0)); }
 function telefonateFatte() { return (GIALLO.calls || []).filter(t => t.numero && load('chiamato:' + t.id) === '1'); }
+// telefonate già fatte da questo telefono (si rileggono da Firestore dopo una ricarica)
+function telefonateChiamate() { try { return Object.keys(localStorage).filter(k => k.startsWith('capo:chiamato:') && localStorage.getItem(k) === '1').map(k => k.slice(14)); } catch { return []; } }
+// l'audio delle telefonate con indizi sta nel documento Firestore; la segreteria resta un file
+const audioDi = t => t.audio || './telefonate/' + t.id + '.mp3';
 // prima del suo giro Gianni non risponde: parte la segreteria
 const SEGRETERIA = { autista: 'Casa Pozzi. Risponde la segreteria telefonica. In questo momento non posso rispondere. Richiamate più tardi. Grazie.' };
 var chiamataManuale = null, numeroComposto = '', esitoNumero = '', telefonoAperto = false;
@@ -1273,12 +1473,20 @@ function boxTelefono() {
   const g = state.giallo; const n = numeroComposto;
   const fmt = n.replace(/^(\d{4})(\d{0,2})(\d{0,2})(\d{0,2})$/, (m, a, b, c2, d) => [a, b, c2, d].filter(Boolean).join(' '));
   const tasto = k => h('button', { class: 'btn ghost', style: 'min-height:52px;font-size:22px', onclick: () => { if (numeroComposto.length < 12) numeroComposto += k; esitoNumero = ''; render(); } }, k);
-  const chiama = () => {
-    const t = (GIALLO.calls || []).find(x => x.numero && x.numero === numeroComposto);
+  // il numero si cerca in Firestore: si legge solo quello composto, e la telefonata solo dal suo giro
+  const chiama = async () => {
+    const num = numeroComposto; let t = null;
+    try { const s = await getDoc(doc(db, 'giallo_numeri', num)); t = s.exists() ? s.data() : null; }
+    catch { esitoNumero = 'Linea disturbata: riprova tra poco.'; render(); return; }
+    const giro = state.giallo.round || 0;
     if (!t) esitoNumero = 'Tu-tu-tu… Il numero selezionato è inesistente.';
-    else if ((g.round || 0) < t.round && SEGRETERIA[t.id]) { esitoNumero = ''; numeroComposto = ''; chiamataManuale = { id: t.id + '-segreteria', from: t.from, uscita: true, nota: 'Hai composto il numero di ' + t.from.split(' ')[0] + '.', text: SEGRETERIA[t.id] }; showTelefonata(); return; }
-    else if ((g.round || 0) < t.round) esitoNumero = 'Squilla a vuoto: non risponde nessuno. Riprova più tardi.';
-    else { esitoNumero = ''; numeroComposto = ''; chiamataManuale = t; showTelefonata(); return; }
+    else if (giro < t.round && SEGRETERIA[t.id]) { esitoNumero = ''; numeroComposto = ''; chiamataManuale = { id: t.id + '-segreteria', from: t.from, uscita: true, nota: 'Hai composto il numero di ' + t.from.split(' ')[0] + '.', text: SEGRETERIA[t.id] }; showTelefonata(); return; }
+    else if (giro < t.round) esitoNumero = 'Squilla a vuoto: non risponde nessuno. Riprova più tardi.';
+    else {
+      try { const s = await getDoc(doc(db, 'giallo_telefonate', t.id)); dati.telefonate[t.id] = srotola(s.data()); componi(dati); }
+      catch { esitoNumero = 'Squilla a vuoto: non risponde nessuno. Riprova più tardi.'; render(); return; }
+      esitoNumero = ''; numeroComposto = ''; chiamataManuale = dati.telefonate[t.id]; showTelefonata(); return;
+    }
     render();
   };
   return h('details', { class: 'box ricetta', open: telefonoAperto, ontoggle: e => { telefonoAperto = e.target.open; } }, h('summary', {}, h('h3', {}, 'Telefono della villa'), h('span', { class: 'small' }, 'Se trovi un numero, chiamalo da qui')),
@@ -1309,7 +1517,7 @@ function showTelefonata() {
   const chiudi = () => { save(k(t), 'ok'); if (t.numero) save('chiamato:' + t.id, '1'); chiamataManuale = null; suona(false); document.getElementById('telefonata')?.remove(); render(); };
   const testo = h('div', { style: 'display:flex;flex-direction:column;gap:14px' },
     h('button', { class: 'btn big', onclick: ev => { suona(false); const el = document.getElementById('telefonata'); el.dataset.aperta = '1';
-      const au = new Audio('./telefonate/' + t.id + '.mp3'); au.play().catch(() => {});
+      const au = new Audio(audioDi(t)); au.play().catch(() => {});
       ev.target.replaceWith(h('p', { style: 'font-size:17px;line-height:1.5;text-align:left' }, '«' + genere(t.text, x.sesso, c.id) + '»'),
         h('button', { class: 'btn big', onclick: () => { au.pause(); chiudi(); } }, 'Riaggancia')); } }, t.uscita ? 'Chiama ' + t.from.split(' ')[0] : 'Rispondi'));
   const el = h('div', { id: 'telefonata', role: 'alertdialog', style: 'position:fixed;inset:0;z-index:48;background:#171C36;display:flex;align-items:center;justify-content:center;overflow:auto;padding:calc(24px + env(safe-area-inset-top,0px)) max(20px, env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) max(20px, env(safe-area-inset-left,0px))' },
@@ -1329,7 +1537,7 @@ function showCall() {
     h('div', { class: 'wrap reveal', style: 'text-align:center;gap:20px' },
       h('p', { class: 'eyebrow' }, 'Solo per te · Villa Ferraris'),
       h('h1', {}, 'Ti chiamano ', h('em', {}, 'nello studio')),
-      h('p', { style: 'font-size:19px;line-height:1.5' }, GIALLO.ottavio.call),
+      h('p', { style: 'font-size:19px;line-height:1.5' }, GIALLO.chiamataStudio),
       h('button', { class: 'btn big', onclick: () => { save('call', String(g.call.at)); document.getElementById('chiamata')?.remove(); } }, 'Ci vado')));
   document.body.append(el);
   try { navigator.vibrate && navigator.vibrate([400, 150, 400, 150, 400]); } catch {}

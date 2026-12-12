@@ -1,0 +1,198 @@
+rules_version = '2';
+// Regole Firestore dell'app Capodanno a Isola.
+// Si pubblicano dalla console Firebase (Firestore Database > Regole): copia tutto il file e premi Pubblica.
+// Prima di pubblicare metti il tuo UID nella funzione isAdmin() qui sotto (lo trovi nell'app, in Area organizzatore).
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    /* ---------- chi è chi ---------- */
+    function signedIn() { return request.auth != null; }
+    // UID dell'organizzatore: solo lui fa le azioni di Regia. Per un secondo telefono aggiungi il suo UID alla lista.
+    function isAdmin() { return signedIn() && request.auth.uid in ['INCOLLA-QUI-IL-TUO-UID']; }
+    function stato() { return get(/databases/$(database)/documents/capodanno/stato).data; }
+    function giallo() { return stato().giallo; }
+    // apertura: giovedì 17 dicembre 2026 alle 9:00 ora italiana (8:00 UTC), con l'ora del server
+    function aperta() { return request.time >= timestamp.date(2026, 12, 17) + duration.value(8, 'h'); }
+    // nome collegato a questo telefono: vale solo se il nome è ancora suo
+    function utente() { return get(/databases/$(database)/documents/utenti/$(request.auth.uid)).data; }
+    function mioSlug() {
+      let s = utente().slug;
+      return get(/databases/$(database)/documents/nomi/$(s)).data.uid == request.auth.uid ? s : '';
+    }
+    function mioNome() { return mioSlug() != '' ? utente().nome : ''; }
+    function assegnazione() { return get(/databases/$(database)/documents/capodanno/assegnazione).data; }
+    function mioPersonaggio() { let s = mioSlug(); return s != '' ? assegnazione().chi.get(s, '') : ''; }
+    function isNarratore() { let s = mioSlug(); return s != '' && assegnazione().get('narratoreSlug', '') == s; }
+    function colpevole() { return get(/databases/$(database)/documents/giallo/soluzione).data.culprit; }
+    function risolto() { return giallo().get('solved', false) == true; }
+
+    /* ---------- stato condiviso ---------- */
+    match /capodanno/stato {
+      allow read: if signedIn();
+      allow create, delete: if isAdmin();
+      // gli altri cambiano solo le parti di tutti: piatti scelti, spesa, giochi, torneo, cerimonia degli Oscar,
+      // allarme (solo chi è stato mandato nello studio) e «Fatto» della missione (solo il colpevole)
+      allow update: if isAdmin() || (signedIn() && liberi() && cerimoniaOk() && gialloOk());
+    }
+    function cambiati() { return request.resource.data.diff(resource.data).affectedKeys(); }
+    function liberi() {
+      return cambiati().hasOnly(['scelte', 'spesa', 'gioco', 'torneo', 'assassino', 'revealed', 'nominated', 'revealedAt', 'presenter', 'giallo']);
+    }
+    function cerimoniaOk() {
+      return !cambiati().hasAny(['revealed', 'nominated', 'revealedAt', 'presenter']) || resource.data.get('opened', false) == true;
+    }
+    function gialloOk() {
+      return !cambiati().hasAny(['giallo']) || (
+        request.resource.data.giallo.diff(resource.data.giallo).affectedKeys().hasOnly(['allarme', 'task'])
+        && allarmeOk() && taskOk());
+    }
+    function gCambiati() { return request.resource.data.giallo.diff(resource.data.giallo).affectedKeys(); }
+    function allarmeOk() {
+      return !gCambiati().hasAny(['allarme'])
+        || (resource.data.giallo.get('call', null) != null && mioNome() != '' && resource.data.giallo.call.to == mioNome());
+    }
+    function taskOk() {
+      return !gCambiati().hasAny(['task'])
+        || (resource.data.giallo.get('task', null) != null
+            && request.resource.data.giallo.task.diff(resource.data.giallo.task).affectedKeys().hasOnly(['done'])
+            && mioPersonaggio() != '' && mioPersonaggio() == colpevole());
+    }
+
+    // chi interpreta chi: lo vede solo l'organizzatore fino all'apertura
+    match /capodanno/assegnazione {
+      allow read: if isAdmin() || (signedIn() && aperta());
+      allow write: if isAdmin();
+    }
+
+    /* ---------- nomi collegati ai telefoni ---------- */
+    // nomi/{slug} = { uid, nome }: un nome è di un solo telefono, un telefono ha un solo nome
+    match /nomi/{s} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['uid', 'nome'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.nome in stato().people
+        && getAfter(/databases/$(database)/documents/utenti/$(request.auth.uid)).data.slug == s;
+      allow update: if signedIn() && resource.data.uid == request.auth.uid && request.resource.data == resource.data;
+      // liberare un nome: l'organizzatore sempre, il telefono stesso solo prima dell'apertura
+      allow delete: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid && !aperta());
+    }
+    match /utenti/{uid} {
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['nome', 'slug'])
+        && getAfter(/databases/$(database)/documents/nomi/$(request.resource.data.slug)).data.uid == uid
+        && getAfter(/databases/$(database)/documents/nomi/$(request.resource.data.slug)).data.nome == request.resource.data.nome
+        // si cambia nome solo dopo aver liberato il precedente
+        && (resource == null || resource.data.slug == request.resource.data.slug
+            || !existsAfter(/databases/$(database)/documents/nomi/$(resource.data.slug))
+            || getAfter(/databases/$(database)/documents/nomi/$(resource.data.slug)).data.uid != uid);
+      allow delete: if isAdmin() || (signedIn() && request.auth.uid == uid);
+    }
+
+    // ora del server per il conto alla rovescia
+    match /orologio/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow write: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['t']) && request.resource.data.t == request.time;
+    }
+
+    // documento vuoto che solo l'organizzatore può leggere: serve all'app per riconoscerlo
+    match /regia/accesso {
+      allow read: if isAdmin();
+    }
+
+    /* ---------- giallo ---------- */
+    match /giallo/pubblico {
+      allow read: if isAdmin() || (signedIn() && aperta());
+    }
+    match /giallo/regia {
+      allow read: if isAdmin() || (signedIn() && isNarratore());
+    }
+    match /giallo/soluzione {
+      allow read: if isAdmin() || (signedIn() && (risolto() || isNarratore()));
+    }
+    // scheda segreta: solo chi interpreta il personaggio, dall'apertura
+    match /giallo_personaggi/{c} {
+      allow get: if isAdmin() || (signedIn() && aperta() && mioPersonaggio() == c);
+    }
+    // indizi: solo il proprio, e solo quando la Regia ha sbloccato il giro
+    match /giallo_indizi/{d} {
+      allow get: if isAdmin() || (signedIn() && aperta()
+        && resource.data.c == mioPersonaggio() && resource.data.n <= giallo().round);
+    }
+    // telefonate: dal loro giro, a chi le riceve (quelle da comporre a chiunque abbia il numero)
+    match /giallo_telefonate/{t} {
+      allow get: if isAdmin() || (signedIn() && (isNarratore()
+        || (aperta() && resource.data.round <= giallo().round
+            && (resource.data.to == null || resource.data.to == mioPersonaggio()))));
+    }
+    // numeri da comporre: si legge solo il numero che si conosce (niente elenco)
+    match /giallo_numeri/{n} {
+      allow get: if signedIn() && aperta();
+    }
+    match /{coll}/{id} {
+      allow write: if isAdmin() && coll in ['giallo', 'giallo_personaggi', 'giallo_indizi', 'giallo_telefonate', 'giallo_numeri'];
+    }
+
+    // accuse: una a testa, segreta fino alla soluzione; la cambia solo chi l'ha fatta, finché le accuse sono aperte
+    match /accuse/{s} {
+      allow get: if signedIn() && (isAdmin() || s == mioSlug() || risolto() || isNarratore());
+      allow list: if signedIn() && (isAdmin() || risolto() || isNarratore());
+      allow create, update: if signedIn() && s == mioSlug()
+        && (resource == null || resource.data.voter == mioNome())
+        && giallo().get('accuse', false) == true && !risolto()
+        && request.resource.data.keys().hasOnly(['voter', 'suspect', 'at'])
+        && request.resource.data.voter == mioNome()
+        && request.resource.data.suspect is string
+        && existsAfter(/databases/$(database)/documents/accuse_fatte/$(s));
+      allow delete: if isAdmin();
+    }
+    // chi ha già accusato (senza dire chi), per il conteggio
+    match /accuse_fatte/{s} {
+      allow read: if signedIn();
+      allow create: if signedIn() && s == mioSlug() && request.resource.data.keys().size() == 0
+        && existsAfter(/databases/$(database)/documents/accuse/$(s));
+      allow delete: if isAdmin();
+    }
+
+    /* ---------- Oscar ---------- */
+    // chi ha votato (senza i voti), per il conteggio e per non votare due volte
+    match /schede/{s} {
+      allow read: if signedIn();
+      allow create: if signedIn() && s == mioSlug() && request.resource.data.keys().size() == 0
+        && stato().get('votingOpen', false) == true && stato().get('opened', false) != true;
+      allow delete: if isAdmin();
+    }
+    // voti: solo i totali per categoria, senza nomi; si leggono quando si aprono le buste.
+    // Ogni scheda aggiunge esattamente 1 voto per categoria, una volta sola per persona.
+    match /oscar/conteggi {
+      allow read: if signedIn() && stato().get('opened', false) == true;
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin() || (signedIn()
+        && stato().get('votingOpen', false) == true && stato().get('opened', false) != true
+        && mioSlug() != ''
+        && !exists(/databases/$(database)/documents/schede/$(mioSlug()))
+        && existsAfter(/databases/$(database)/documents/schede/$(mioSlug()))
+        && request.resource.data.keys().hasOnly(['valori', 'ultimo'])
+        && request.resource.data.ultimo.keys().hasOnly(CATEGORIE())
+        && request.resource.data.valori.diff(resource.data.get('valori', {})).affectedKeys().hasOnly(CATEGORIE())
+        && votoOk('piatto') && votoOk('interpretazione') && votoOk('assurdo') && votoOk('sveglia') && votoOk('rivelazione'));
+    }
+    // categorie votabili (logic.js, CATEGORIES di tipo dish e person)
+    function CATEGORIE() { return ['piatto', 'interpretazione', 'assurdo', 'sveglia', 'rivelazione']; }
+    function votoOk(c) {
+      let u = request.resource.data.ultimo;
+      let nuovi = request.resource.data.valori.get(c, {});
+      let vecchi = resource.data.get('valori', {}).get(c, {});
+      return !(c in u)
+        ? nuovi == vecchi
+        : (u[c] is string
+           && nuovi.diff(vecchi).affectedKeys().hasOnly([u[c]])
+           && nuovi.diff(vecchi).affectedKeys().size() == 1
+           && nuovi[u[c]] == vecchi.get(u[c], 0) + 1);
+    }
+
+    // tutto il resto è chiuso
+  }
+}
