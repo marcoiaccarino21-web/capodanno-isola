@@ -375,7 +375,7 @@ function screenGiallo() {
   const prologo = GIALLO.setting.split(' Dopo il brindisi')[0];
   out.push(h('div', { class: 'box' }, h('h3', {}, 'Cena con delitto · 31 sera'), h('h2', {}, GIALLO.title), h('p', { class: 'sub' }, altri(morto ? GIALLO.setting : prologo))));
   if (!g.assign.length) {
-    out.push(h('div', { class: 'box' }, h('p', { class: 'sub' }, 'I personaggi si assegnano da soli giovedì 17 dicembre alle 9:00: qui vedrai chi sei. Il resto lo scoprirai durante la serata.')));
+    out.push(h('div', { class: 'box' }, h('p', { class: 'sub' }, 'I personaggi si assegnano da soli sabato 19 dicembre alle 9:00: qui vedrai chi sei. Il resto lo scoprirai durante la serata.')));
     return out;
   }
   if (me && me === g.narrator) return [...out, ...screenNarratore()];
@@ -599,7 +599,7 @@ function screenRegia() {
   const mancanoG = g.assign.filter(a => !accused.has(slug(a.p))).map(a => a.p);
   out.push(h('div', { class: 'box' }, h('h3', {}, 'Cena con delitto'),
     !me ? h('p', { class: 'small' }, 'Prima scegli il tuo nome in “Chi sei?”: sarai il narratore e non riceverai un personaggio.') : null,
-    h('p', { class: 'sub' }, !g.assign.length ? `Si assegnano da soli giovedì 17 dicembre alle 9:00, quando si apre l’app; puoi anche farlo prima da qui. Tu sei il narratore; per gli altri ${Math.max(0, state.people.length - (me ? 1 : 0))} servono ${Math.min(Math.max(0, state.people.length - (me ? 1 : 0)), GIALLO.order.length)} personaggi su ${GIALLO.order.length}.`
+    h('p', { class: 'sub' }, !g.assign.length ? `Si assegnano da soli sabato 19 dicembre alle 9:00, quando si apre l’app; puoi anche farlo prima da qui. Tu sei il narratore; per gli altri ${Math.max(0, state.people.length - (me ? 1 : 0))} servono ${Math.min(Math.max(0, state.people.length - (me ? 1 : 0)), GIALLO.order.length)} personaggi su ${GIALLO.order.length}.`
       : g.solved ? 'Soluzione rivelata.' : g.accuse ? `Accuse: ${accuse.length} su ${g.assign.length}.` : g.round ? `Giro ${g.round} di 3 sbloccato.` : `${g.assign.length} personaggi assegnati: ognuno vede il suo nell’app.`),
     g.accuse && !g.solved && mancanoG.length ? h('p', { class: 'small' }, 'Mancano: ' + mancanoG.join(', ')) : null,
     g.assign.length ? h('p', { class: 'small' }, 'Narratore: ' + (g.narrator || '—') + '. La sera della cena segui il copione nella scheda Giallo e sblocca un giro a ogni portata.') : null,
@@ -1052,8 +1052,8 @@ function boxOutfit(id, sesso) {
     h('p', { class: 'small' }, 'Basta quello che hai già nell’armadio: niente da comprare.'));
 }
 /* ---------- app chiusa fino all'apertura ---------- */
-// giovedì 17 dicembre 2026 alle 9:00 ora italiana (UTC+1): due settimane prima del giallo, per pensare all'outfit
-const APERTURA = Date.UTC(2026, 11, 17, 8, 0);
+// sabato 19 dicembre 2026 alle 9:00 ora italiana (UTC+1): spostata da Marco il 13/12 (prima era il 17)
+const APERTURA = Date.UTC(2026, 11, 19, 8, 0);
 const chiusa = () => Date.now() < APERTURA && !admin;
 function contoTesto() {
   const t = Math.max(0, APERTURA - Date.now()); const s = Math.floor(t / 1000);
@@ -1079,9 +1079,9 @@ function screenAttesa() {
   return [
     h('div', { class: 'box gold', id: 'attesa', style: 'text-align:center' },
       h('p', { class: 'eyebrow', style: 'color:inherit;opacity:.75' }, 'Ciao ' + me),
-      h('h2', {}, 'Si apre giovedì 17 dicembre alle 9:00'),
+      h('h2', {}, 'Si apre sabato 19 dicembre alle 9:00'),
       contoBox(),
-      h('p', { class: 'sub' }, 'Quel giorno scopri chi sei nel giallo del 31: due settimane per pensare a un outfit adatto al personaggio.')),
+      h('p', { class: 'sub' }, 'Quel giorno scopri chi sei nel giallo del 31: quasi due settimane per pensare a un outfit adatto al personaggio.')),
     h('div', { class: 'box' }, h('h3', {}, 'Avvisami'), boxNotifiche())];
 }
 // all'apertura il primo telefono che si collega assegna i personaggi (stessa assegnazione fissa della regia)
@@ -1108,7 +1108,7 @@ function showRivela() {
       h('h1', {}, 'Sei ', h('em', {}, x.name)),
       h('p', { style: 'font-size:19px;line-height:1.5' }, x.role),
       OUTFIT[a.c] ? h('div', { class: 'box', style: 'text-align:left' }, h('h3', {}, 'Come vestirti la sera del 31'), h('p', {}, OUTFIT[a.c][x.sesso === 'F' ? 1 : 0]),
-        h('p', { class: 'small' }, 'Hai due settimane. Basta quello che hai già nell’armadio: niente da comprare.')) : null,
+        h('p', { class: 'small' }, 'Hai quasi due settimane. Basta quello che hai già nell’armadio: niente da comprare.')) : null,
       h('p', { class: 'sub' }, 'Il consiglio resta nella scheda Giallo. Il resto lo scopri la sera del 31.'),
       h('button', { class: 'btn big', onclick: ok }, 'Vedi la mia scheda')));
   document.body.append(el);
