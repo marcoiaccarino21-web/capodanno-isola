@@ -13,7 +13,7 @@ import { ACCESSORI, cartellino } from './accessori.js';
 
 /* ---------- stato ---------- */
 const NO_GIALLO = { assign: [], narrator: null, round: 0, accuse: false, solved: false, call: null, task: null, allarme: null, via: null };
-let state = { people: [], teams: [], sesso: {}, votingOpen: false, opened: false, revealed: [], nominated: [], revealedAt: {}, presenter: null, presenterMode: 'staffetta', giallo: NO_GIALLO, tavola: null, gioco: null, assassino: null, torneo: {}, scelte: {}, spesa: {} };
+let state = { people: [], teams: [], sesso: {}, votingOpen: false, opened: false, revealed: [], nominated: [], revealedAt: {}, presenter: null, presenterMode: 'staffetta', giallo: NO_GIALLO, tavola: null, gioco: null, assassino: null, torneo: {}, scelte: {}, spesa: {}, presenze: {} };
 let RITRATTI = {};
 caricaRitratti().then(r => { RITRATTI = r; render(); }).catch(() => {});
 let accuse = [];            // [{id, voter, suspect}]
@@ -37,7 +37,7 @@ if (configured) {
   stateRef = doc(db, 'capodanno', 'stato');
   onSnapshot(stateRef, snap => {
     const v = snap.exists() ? snap.data() : {};
-    state = { people: v.people || [], teams: v.teams || [], sesso: v.sesso || {}, votingOpen: !!v.votingOpen, opened: !!v.opened, revealed: v.revealed || [], nominated: v.nominated || [], revealedAt: v.revealedAt || {}, presenter: v.presenter || null, presenterMode: v.presenterMode || 'staffetta', giallo: { ...NO_GIALLO, ...(v.giallo || {}) }, tavola: v.tavola || null, gioco: v.gioco || null, assassino: v.assassino || null, torneo: v.torneo || {}, scelte: v.scelte || {}, spesa: v.spesa || {} };
+    state = { people: v.people || [], teams: v.teams || [], sesso: v.sesso || {}, votingOpen: !!v.votingOpen, opened: !!v.opened, revealed: v.revealed || [], nominated: v.nominated || [], revealedAt: v.revealedAt || {}, presenter: v.presenter || null, presenterMode: v.presenterMode || 'staffetta', giallo: { ...NO_GIALLO, ...(v.giallo || {}) }, tavola: v.tavola || null, gioco: v.gioco || null, assassino: v.assassino || null, torneo: v.torneo || {}, scelte: v.scelte || {}, spesa: v.spesa || {}, presenze: v.presenze || {} };
     loaded = true;
     if (me && !state.people.includes(me)) { me = null; save('me', null); if (tab !== 'regia') tab = 'chi'; }
     render();
@@ -560,6 +560,7 @@ function screenRegia() {
       locked ? null : h('button', { 'aria-label': 'Togli ' + p, onclick: () => patch({ people: state.people.filter(x => x !== p) }) }, '×'))))
       : h('p', { class: 'sub' }, 'Aggiungi i nomi: compariranno a tutti nella schermata “Chi sei?”.'),
     state.people.some(p => !state.sesso[p]) ? h('p', { class: 'small' }, 'Tocca M o F accanto a ogni nome: serve per il nome e il ritratto del personaggio nel giallo.') : null));
+  out.push(boxPresenze());
   // sorteggio
   if (!SOLO) out.push(h('div', { class: 'box' }, h('h3', {}, 'Sorteggio squadre e menu'),
     h('p', { class: 'sub' }, locked ? 'Squadre estratte: ognuno vede solo la sua squadra e il suo menu.' : `Con ${state.people.length} persone escono ${Math.min(MENUS.length, state.people.length)} squadre, ognuna con un menu.`),
@@ -1092,6 +1093,31 @@ function assegnaSeServe() {
   assegnando = true;
   patch({ giallo: { ...g, narrator: 'Ih', assign: assignCharacters(state.people, GIALLO.order, 'Ih') } }).finally(() => { assegnando = false; });
 }
+// registro di chi è entrato: chi ha scelto il nome, l'ultimo accesso e se ha visto il personaggio (una scrittura per apertura)
+let presenzaScritta = null;
+function segnaPresenza() {
+  if (!me || !state.people.includes(me)) return;
+  const a = state.giallo.assign.find(x => x.p === me);
+  const visto = !!(a && load('rivelato') === me + ':' + a.c);
+  const p = state.presenze[me] || {};
+  const chiave = me + (visto ? ':v' : '');
+  if (presenzaScritta === chiave) return;
+  presenzaScritta = chiave;
+  const ora = Date.now(); const dati = { ultimo: ora };
+  if (!p.primo) dati.primo = ora;
+  if (visto && !p.visto) dati.visto = ora;
+  updateDoc(stateRef, Object.fromEntries(Object.entries(dati).map(([k, v]) => ['presenze.' + me + '.' + k, v]))).catch(() => { presenzaScritta = null; });
+}
+function boxPresenze() {
+  const quando = t => t ? new Date(t).toLocaleString('it-IT', { weekday: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+  const dentro = state.people.filter(n => state.presenze[n]);
+  return h('div', { class: 'box' }, h('h3', {}, 'Chi è entrato nell’app'),
+    h('p', { class: 'sub' }, `${dentro.length} su ${state.people.length}. Conta dal 17/12: chi era entrato prima compare alla prossima apertura.`),
+    h('div', { class: 'list' }, state.people.map(n => { const p = state.presenze[n];
+      return h('div', { class: 'item' }, h('b', {}, n),
+        h('span', {}, !p ? 'Non ancora entrato' : (n === state.giallo.narrator ? 'Entrato (narratore)' : p.visto ? 'Ha visto il personaggio' : 'Entrato, personaggio non ancora visto') + ' · ultimo accesso ' + quando(p.ultimo))); })));
+}
+
 // rivelazione del personaggio, una volta sola per telefono
 function showRivela() {
   const g = state.giallo; const old = document.getElementById('rivela');
@@ -1100,7 +1126,7 @@ function showRivela() {
   if (!a || load('rivelato') === key || document.getElementById('chiamata') || g.round > 0 || g.call) { old?.remove(); return; }
   if (old) return;
   const x = pers(a);
-  const ok = () => { save('rivelato', key); document.getElementById('rivela')?.remove(); go('giallo'); };
+  const ok = () => { save('rivelato', key); document.getElementById('rivela')?.remove(); go('giallo'); segnaPresenza(); };
   const el = h('div', { id: 'rivela', role: 'alertdialog', style: 'position:fixed;inset:0;z-index:46;background:#171C36;display:flex;align-items:flex-start;overflow-y:auto;justify-content:center;padding:calc(24px + env(safe-area-inset-top,0px)) max(20px, env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) max(20px, env(safe-area-inset-left,0px))' },
     h('div', { class: 'wrap reveal', style: 'text-align:center;gap:18px;margin:auto 0' },
       h('p', { class: 'eyebrow' }, 'Si apre! · Delitto a Villa Ferraris'),
@@ -1143,7 +1169,7 @@ function render() {
   else if (chiusa() && tab !== 'regia') body = screenAttesa();
   else body = { squadra: screenSquadra, giallo: screenGiallo, oscar: screenOscar, giochi: screenGiochi, regia: screenRegia }[tab]();
   if (configured && loaded) { const bi = boxInstalla(); if (bi) body = body[0]?.id === 'attesa' ? [body[0], bi, ...body.slice(1)] : [bi, ...body]; }
-  if (configured && loaded) assegnaSeServe();
+  if (configured && loaded) { assegnaSeServe(); segnaPresenza(); }
   const foot = !admin && tab !== 'regia' && configured ? h('button', { class: 'btn ghost', style: 'align-self:center;font-size:13px;min-height:36px;padding:6px 14px;opacity:.7', onclick: () => go('regia') }, 'Area organizzatore') : null;
   app.replaceChildren(...[head, error ? h('p', { class: 'warn', role: 'alert' }, error) : null, ...body, foot].filter(Boolean));
   // barra in basso
