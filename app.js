@@ -1116,8 +1116,8 @@ function showRivela() {
   if ('Notification' in window && Notification.permission === 'granted' && load('notificato') !== key) {
     save('notificato', key);
     const opts = { body: 'Si apre! Sei ' + x.name + ', ' + x.role.charAt(0).toLowerCase() + x.role.slice(1) + '.', icon: 'icone/icona-192.png', tag: 'apertura' };
-    (navigator.serviceWorker ? navigator.serviceWorker.ready.then(r => r.showNotification('Capodanno a Isola', opts)) : Promise.reject())
-      .catch(() => { try { new Notification('Capodanno a Isola', opts); } catch {} });
+    (navigator.serviceWorker ? navigator.serviceWorker.ready.then(r => r.showNotification('Capodanno 2027', opts)) : Promise.reject())
+      .catch(() => { try { new Notification('Capodanno 2027', opts); } catch {} });
   }
 }
 // conto alla rovescia: aggiorna i numeri ogni secondo e alle 9:00 apre da solo
@@ -1132,7 +1132,7 @@ setInterval(() => {
 function render() {
   const app = document.getElementById('app'); const nav = document.getElementById('tabs');
   const head = h('header', {}, h('p', { class: 'eyebrow' }, SOLO ? 'Cena con delitto' : 'Isola Sant’Antonio · 30.12 – 1.1'),
-    SOLO ? h('h1', {}, 'Delitto ', h('em', {}, 'a Villa Ferraris')) : h('h1', {}, 'Capodanno ', h('em', {}, 'a Isola')),
+    SOLO ? h('h1', {}, 'Delitto ', h('em', {}, 'a Villa Ferraris')) : h('h1', {}, 'Capodanno ', h('em', {}, '2027')),
     me && tab !== 'chi' ? h('p', { class: 'small' }, 'Sei ', h('strong', {}, me), ' · ',
       h('button', { class: 'btn ghost', style: 'padding:4px 10px;min-height:32px;font-size:13px', onclick: () => { me = null; save('me', null); go('chi'); } }, 'Non sono io')) : null);
   let body;
