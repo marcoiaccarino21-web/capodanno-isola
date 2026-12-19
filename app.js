@@ -1293,7 +1293,7 @@ function showAllarme() {
 function telefonateDi(id) { return (GIALLO.calls || []).filter(t => t.to === id && t.round <= (state.giallo.round || 0)); }
 function telefonateFatte() { return (GIALLO.calls || []).filter(t => t.numero && load('chiamato:' + t.id) === '1'); }
 // prima del suo giro Gianni non risponde: parte la segreteria
-const SEGRETERIA = { autista: 'Casa Pozzi. Risponde la segreteria telefonica. In questo momento non posso rispondere. Richiamate più tardi. Grazie.' };
+const SEGRETERIA = { autista: 'Casa Pozzi. Risponde la segreteria telefonica. Sono andato alla guardia medica, torno presto. Richiamate dopo le nove e un quarto. Grazie.' };
 var chiamataManuale = null, numeroComposto = '', esitoNumero = '', telefonoAperto = false;
 function boxTelefono() {
   const g = state.giallo; const n = numeroComposto;
