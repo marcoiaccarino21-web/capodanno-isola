@@ -10,6 +10,7 @@ const HOME = SOLO ? 'giallo' : 'squadra';
 if (SOLO) document.title = 'Delitto a Villa Ferraris';
 import { NOMI, caricaRitratti } from './ritratti.js';
 import { ACCESSORI, cartellino } from './accessori.js';
+import { DISEGNI } from './disegni.js';
 
 /* ---------- stato ---------- */
 const NO_GIALLO = { assign: [], narrator: null, round: 0, accuse: false, solved: false, call: null, task: null, allarme: null, via: null };
@@ -352,7 +353,7 @@ function boxCarattere(k, titolo) {
   '.galleria{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 10px}' +
   '.galleria figure{margin:0;display:flex;flex-direction:column;align-items:center;text-align:center;gap:2px}' +
   '.galleria img,.galleria .vuoto{width:100%;aspect-ratio:540/620}.galleria .vuoto{border:2px solid var(--line);border-radius:50%/44%}' +
-  '.galleria b{font-family:var(--display);font-size:14px;line-height:1.15}.galleria small{color:var(--faint);font-size:12px;line-height:1.2}.galleria .mine b{color:var(--gold)}' +
+  '.galleria b{font-family:var(--display);font-size:20px;line-height:1}.galleria small{color:var(--faint);font-size:12px;line-height:1.2}.galleria .mine b{color:var(--gold)}' +
   '.sx{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden}.sx button{background:none;border:0;color:var(--faint);font:700 12px var(--body);padding:4px 9px;min-height:30px;cursor:pointer}' +
   '.sx button[aria-pressed="true"]{background:var(--gold);color:var(--night)}' +
   '.cartellino{width:min(300px,82%);margin:0 auto}.cartellino svg{display:block;width:100%;height:auto;filter:drop-shadow(0 6px 16px rgba(0,0,0,.35))}';
@@ -718,15 +719,15 @@ function screenGiochiBase() {
   return [h('div', { class: 'box' }, h('h3', {}, 'Giochi'), h('h2', {}, 'A cosa giochiamo?'),
       h('p', { class: 'sub' }, 'Chiunque può far partire una partita: ognuno gioca dal suo telefono. Una partita alla volta.')),
     h('button', { class: 'nominee', onclick: () => { setup = { tipo: 'impostore', sel: [...state.people], opz: { impostori: 1, modo: 'sa', indizio: true } }; render(); } },
-      h('strong', { style: 'font-family:var(--display);font-size:22px' }, 'L’impostore'), h('small', {}, 'Tutti hanno la stessa parola tranne l’impostore. A turno dite una parola collegata, poi votate chi bluffa. Da 3 giocatori.')),
+      h('strong', { style: 'font-family:var(--display);font-size:28px;color:var(--ink)' }, 'L’impostore'), h('small', {}, 'Tutti hanno la stessa parola tranne l’impostore. A turno dite una parola collegata, poi votate chi bluffa. Da 3 giocatori.')),
     h('button', { class: 'nominee', onclick: () => { setup = { tipo: 'lupus', sel: [...state.people], opz: { lupi: 0, veggente: true, guardia: true, medium: true } }; render(); } },
-      h('strong', { style: 'font-family:var(--display);font-size:22px' }, 'Lupus in fabula'), h('small', {}, 'Lupi contro villaggio. Di notte i lupi sbranano, di giorno il villaggio vota chi giustiziare. L’app fa da narratore. Da 5 giocatori.')),
+      h('strong', { style: 'font-family:var(--display);font-size:28px;color:var(--ink)' }, 'Lupus in fabula'), h('small', {}, 'Lupi contro villaggio. Di notte i lupi sbranano, di giorno il villaggio vota chi giustiziare. L’app fa da narratore. Da 5 giocatori.')),
     h('button', { class: 'nominee', onclick: () => { setup = { tipo: 'taboo', sel: [...state.people], opz: { durata: 60, obiettivo: 20 } }; render(); } },
-      h('strong', { style: 'font-family:var(--display);font-size:22px' }, 'Parole vietate'), h('small', {}, 'Due squadre, a tempo: fai indovinare la parola senza dire le 5 vietate. Chi spiega ha la carta sul telefono, gli avversari controllano. Da 4 giocatori.')),
+      h('strong', { style: 'font-family:var(--display);font-size:28px;color:var(--ink)' }, 'Parole vietate'), h('small', {}, 'Due squadre, a tempo: fai indovinare la parola senza dire le 5 vietate. Chi spiega ha la carta sul telefono, gli avversari controllano. Da 4 giocatori.')),
     h('button', { class: 'nominee', onclick: () => { regoleBar = true; render(); } },
-      h('strong', { style: 'font-family:var(--display);font-size:22px' }, 'Il Barcellona'), h('small', {}, 'Gioco alcolico con un mazzo di carte vero: qui ci sono le regole. Non conta per il torneo.')),
+      h('strong', { style: 'font-family:var(--display);font-size:28px;color:var(--ink)' }, 'Il Barcellona'), h('small', {}, 'Gioco alcolico con un mazzo di carte vero: qui ci sono le regole. Non conta per il torneo.')),
     state.assassino ? null : h('button', { class: 'nominee', onclick: () => { setup = { tipo: 'assassino', sel: [...state.people], opz: {} }; render(); } },
-      h('strong', { style: 'font-family:var(--display);font-size:22px' }, 'Parola assassina'), h('small', {}, 'Dura tutto il weekend, in sottofondo. Ognuno ha una parola segreta e una vittima: se riesci a fargliela dire, è morta e ti prendi la sua parola e la sua vittima. Da 3 giocatori.')),
+      h('strong', { style: 'font-family:var(--display);font-size:28px;color:var(--ink)' }, 'Parola assassina'), h('small', {}, 'Dura tutto il weekend, in sottofondo. Ognuno ha una parola segreta e una vittima: se riesci a fargliela dire, è morta e ti prendi la sua parola e la sua vittima. Da 3 giocatori.')),
     ...boxTorneo()];
 }
 // giochi da tavolo del torneo: si registra chi ha giocato e chi ha vinto. Il Barcellona resta fuori dal torneo.
@@ -1157,7 +1158,8 @@ setInterval(() => {
 /* ---------- impaginazione ---------- */
 function render() {
   const app = document.getElementById('app'); const nav = document.getElementById('tabs');
-  const head = h('header', {}, h('p', { class: 'eyebrow' }, SOLO ? 'Cena con delitto' : 'Isola Sant’Antonio · 30.12 – 1.1'),
+  const dis = document.createElement('div'); dis.innerHTML = DISEGNI[SOLO ? 'giallo' : (!me ? 'chi' : tab)] || DISEGNI.chi; // disegni fissi del repo, niente dati utente
+  const head = h('header', {}, dis.firstChild, h('p', { class: 'eyebrow' }, SOLO ? 'Cena con delitto' : 'Isola Sant’Antonio · 30.12 – 1.1'),
     SOLO ? h('h1', {}, 'Delitto ', h('em', {}, 'a Villa Ferraris')) : h('h1', {}, 'Capodanno ', h('em', {}, '2027')),
     me && tab !== 'chi' ? h('p', { class: 'small' }, 'Sei ', h('strong', {}, me), ' · ',
       h('button', { class: 'btn ghost', style: 'padding:4px 10px;min-height:32px;font-size:13px', onclick: () => { me = null; save('me', null); go('chi'); } }, 'Non sono io')) : null);
@@ -1203,7 +1205,7 @@ function boxMosse(id) {
   return h('div', { class: 'box gold', id: 'mosse-box' }, h('h3', {}, 'Orologio della villa'),
     h('p', { class: 'big-dish', style: 'font-variant-numeric:tabular-nums' }, oraVilla(g)),
     h('p', { class: 'small' }, 'Va a metà velocità: un minuto della villa sono due minuti veri. Gli orari sono quelli della tua busta; quando tocca a te il telefono ti avvisa.'),
-    h('div', { class: 'list' }, M.map(([m, t], i) => h('div', { class: 'item', style: i < cur ? 'opacity:.45' : i === cur ? 'border-left:3px solid #D9A93E;padding-left:8px' : '' },
+    h('div', { class: 'list' }, M.map(([m, t], i) => h('div', { class: 'item', style: i < cur ? 'opacity:.45' : i === cur ? 'border-left:3px solid var(--wine);padding-left:8px' : '' },
       h('b', {}, '19:' + String(m).padStart(2, '0')), h('span', {}, testoMossa(id, t))))));
 }
 function showMossa() {
