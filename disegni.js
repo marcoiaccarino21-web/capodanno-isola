@@ -42,14 +42,15 @@ const tavola = svg('m2', 320, 130,
   '<path d="M244 66 L244 24 M250 66 L250 24 M244 24 L250 24 M247 20 C244 14 247 8 247 8 C247 8 251 14 247 20"/>',
   'Una tavola apparecchiata');
 
-const bottiglia = svg('m3', 320, 130,
-  // bottiglia sdraiata che versa nel calice
-  `<g transform="translate(34 4) rotate(14) scale(.9)">` + scarabocchio('b1', 'M10 14 L96 14 C108 14 116 22 126 28 L126 48 C116 54 108 62 96 62 L10 62 C4 62 0 60 0 54 L0 22 C0 16 4 14 10 14 Z', INK) +
-  `<path d="M0 22 C0 16 4 14 10 14 L96 14 C108 14 116 22 126 28 L150 32 L156 32 L156 44 L150 44 L126 48 C116 54 108 62 96 62 L10 62 C4 62 0 60 0 54 Z"/>` +
-  `<path d="M24 24 L80 24 L80 52 L24 52 Z" fill="#F3ECDF"/><path d="M32 32 L72 32 M32 40 L64 40 M32 46 L50 46" stroke="${VINO}"/></g>` +
-  `<path d="M168 62 C182 62 194 70 200 84" stroke="${VINO}" stroke-width="3"/>` +
-  calice(208, 66, 0, true, 'v3', .7) + stella(278, 30, 9) + scintilla(262, 96, 11) + stella(30, 104, 7),
-  'Una bottiglia che versa il vino in un calice');
+const bottiglia = svg('m3', 320, 136,
+  // bottiglia inclinata col collo in giù, il vino cade nel calice
+  `<g transform="translate(66 14) rotate(26) scale(.82)">` +
+  `<path d="M0 -14 C0 -18 3 -20 8 -20 L92 -20 C104 -20 112 -14 120 -8 C126 -5 132 -5 140 -5 L150 -5 L150 5 L140 5 C132 5 126 5 120 8 C112 14 104 20 92 20 L8 20 C3 20 0 18 0 14 Z" fill="${INK}"/>` +
+  `<path d="M150 -7 L156 -7 L156 7 L150 7 Z" fill="${INK}"/>` +
+  `<path d="M22 -12 L74 -12 L74 12 L22 12 Z" fill="#F3ECDF"/><path d="M30 -5 L66 -5 M30 3 L58 3" stroke="${VINO}"/></g>` +
+  `<path d="M180 72 C184 78 187 84 188 94" stroke="${VINO}" stroke-width="3.2"/>` +
+  calice(192, 82, 0, true, "v3", .6) + stella(282, 34, 9) + scintilla(268, 104, 11) + stella(40, 96, 7) + stella(232, 22, 6),
+'Una bottiglia che versa il vino in un calice');
 
 const lente = svg('m4', 320, 130,
   // lente d'ingrandimento sopra un biglietto, un'impronta, una chiave
