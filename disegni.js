@@ -36,7 +36,10 @@ function bicchiere(id, x, y, rot, sc, livello) {
     // ombra del vetro sul lato destro (luce da sinistra)
     `<path transform="${T}" d="M9 2 C16 3 19 6 20 0 C22 20 14 39 0 41 C10 34 13 18 9 2 Z" fill="${INK}" opacity=".12"/></g>` +
     `<g transform="${T}">` +
-    `<path d="M-14 5 C-15.5 15 -12.5 26 -7 33" stroke="${CARTA}" stroke-width="2.6" opacity=".95"/>` +
+    // riflessi: una lama lunga e affusolata a sinistra, una più corta e tenue a destra, un punto di luce sul bordo
+    `<path d="M-16 6 C-17.6 15 -15 25.4 -8.4 32.6 C-12 25.4 -13.2 15.6 -12.6 6.2 Z" fill="${CARTA}" stroke="none" opacity=".9"/>` +
+    `<path d="M13.6 9 C14.4 13 14.2 17.4 13 21.4 C13.2 17.4 13 13 12.4 9.4 Z" fill="${CARTA}" stroke="none" opacity=".55"/>` +
+    `<circle cx="-12.2" cy="3.2" r="1.1" fill="${CARTA}" stroke="none"/>` +
     `<path d="${coppa}"/><ellipse cx="0" cy="0" rx="20" ry="3.6" fill="${CARTA}" fill-opacity=".55" stroke-width="1.8"/>` +
     // stelo che si allarga in basso e piede a disco con lo spessore, ombreggiato a destra
     `<path d="M-1.6 41.5 C-1.3 50 -1.2 66 -1.4 74 C-1.6 77 -5 78.4 -10 79.2 L10 79.2 C5 78.4 1.6 77 1.4 74 C1.2 66 1.3 50 1.6 41.5 Z" fill="${CARTA}" stroke-width="1.8"/>` +
@@ -78,8 +81,8 @@ const bottiglia = svg('m3', 320, 150,
   // filo di vino: esce dalla bocca e cade dritto nel calice
   `<path d="M148.6 78.4 C160 78.6 168 86 170.5 107" stroke="${VINO}" stroke-width="3.4"/>` +
   ombraBicchiere(174, 96, 0, .6, 4, 3) + bicchiere('cg1', 174, 96, 0, .6, 107) +
-  // piccola onda dove il filo tocca il vino
-  `<path d="M166.5 108.8 C168.5 107.4 172.5 107.4 174.5 108.8" stroke="${CARTA}" stroke-width="1.2"/>` +
+  // cerchio d'onda dove il filo tocca il vino
+  `<path d="M167.4 107.4 C168.6 106.2 170 106 170.8 106.3 M172.4 106.4 C173.2 106.6 174 107 174.4 107.6" stroke="${CARTA}" stroke-width=".9" opacity=".8"/>` +
   // ombra del calice verso destra (luce da sinistra)
   `<path d="M178 146.6 C190 144.8 206 144.8 213 146.2 C206 148.4 190 148.6 178 147.6 Z" fill="${OMBRA}" stroke="none"/>` +
   stella(272, 40, 9) + scintilla(282, 100, 11) + stella(64, 116, 7) + stella(214, 24, 6) + stella(30, 24, 6),
@@ -130,7 +133,13 @@ const carte = svg('m5', 320, 130,
       (fronte
         ? `<g transform="translate(-24 -79)">${angolo}</g><g transform="translate(24 -13) rotate(180)">${angolo}</g>` +
           `<g transform="translate(0 -48)">${cuore(2.2)}</g>` +
-          `<path d="M-6 -60 C-10 -58 -12 -54 -11 -51" stroke="${CARTA}" stroke-width="1.6" opacity=".8"/>`
+          // riflesso sul lobo sinistro del cuore: falce affusolata e punto di luce
+          `<g transform="translate(0 -48) scale(2.2)" stroke="none" fill="${CARTA}"><path d="M-6.4 -5.4 C-6.6 -7.8 -5 -9.3 -3.1 -9.3 C-4.5 -8.6 -5.5 -7.4 -5.8 -5.2 C-5.9 -4.6 -6.4 -4.7 -6.4 -5.4 Z" opacity=".85"/>` +
+          `<circle cx="-6.1" cy="-3.6" r=".42" opacity=".75"/></g>` +
+          // lucidità della carta: una striscia diagonale appena più chiara
+          `<clipPath id="asso"><path d="M-30.6 -89.6 L30.6 -89.6 L30.6 -2.4 L-30.6 -2.4 Z"/></clipPath>` +
+          `<path clip-path="url(#asso)" d="M-33 -14 L33 -66 L33 -54 L-24 0 L-33 0 Z" fill="#FFFFFF" stroke="none" opacity=".3"/>` +
+          `<path clip-path="url(#asso)" d="M-33 -24 L33 -76 L33 -72 L-33 -20 Z" fill="#FFFFFF" stroke="none" opacity=".25"/>`
         : `<path d="M-27 -86 L27 -86 L27 -6 L-27 -6 Z" fill="url(#dorso)" stroke="${VINO2}" stroke-width="1.2"/>` +
           `<path d="M-24 -83 L24 -83 L24 -9 L-24 -9 Z" stroke="${CARTA}" stroke-width="1.2"/>`) + `</g>`;
     return `<g transform="translate(146 114) scale(.9)">${carta(-24, false)}${carta(-6, false)}${carta(14, true)}</g>`;
