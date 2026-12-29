@@ -28,19 +28,28 @@ const brindisi = svg('m1', 320, 130,
   'Due calici che brindano');
 
 const tavola = svg('m2', 320, 130,
-  // tavola rotonda con tovaglia e fiocco
-  '<path d="M44 74 C60 56 260 56 276 74 C260 92 60 92 44 74 Z"/>' +
-  '<path d="M44 74 C42 92 40 108 36 124 M276 74 C278 92 280 108 284 124 M36 124 C100 130 220 130 284 124"/>' +
-  '<path d="M110 90 C108 104 106 116 104 128 M210 90 C212 104 214 116 216 128"/>' +
-  '<path d="M160 96 C148 86 136 98 160 100 C184 98 172 86 160 96 Z M156 100 C150 110 146 118 142 126 M164 100 C170 110 174 118 178 126" stroke="' + VINO + '"/>' +
-  // piatti e calici
-  '<ellipse cx="100" cy="72" rx="20" ry="6"/><ellipse cx="220" cy="72" rx="20" ry="6"/><ellipse cx="160" cy="80" rx="22" ry="6"/>' +
-  '<path d="M134 46 C134 58 146 58 146 46 Z M140 57 L140 70 M134 71 L146 71"/>' +
-  '<path d="M176 46 C176 58 188 58 188 46 Z M182 57 L182 70 M176 71 L188 71"/>' +
+  // tavola rotonda: tovaglia che ricade a pieghe, piatti, posate, calici e due candele
+  '<path d="M50 74 C46 90 44 104 44 116  Q57.0 126 70 118 Q83.0 121 96 116 Q109.0 126 122 118 Q135.0 121 148 116 Q161.0 126 174 118 Q187.0 121 200 116 Q213.0 126 226 118 Q239.0 121 252 116 L276 116 C276 104 274 90 270 74 Z" fill="#FBF7EF"/>' +
+  '<path d="M90 86 C88 98 86 108 84 120 M128 89 C127 100 127 110 126 122 M192 89 C193 100 193 110 194 122 M230 86 C232 98 234 108 236 120" stroke-width="1.6"/>' +
+  '<ellipse cx="160" cy="74" rx="110" ry="16" fill="#F3ECDF"/>' +
+  // piatti
+  '<ellipse cx="106" cy="73" rx="17" ry="5"/><ellipse cx="106" cy="73" rx="10" ry="2.8" stroke-width="1.4"/>' +
+  '<ellipse cx="214" cy="73" rx="17" ry="5"/><ellipse cx="214" cy="73" rx="10" ry="2.8" stroke-width="1.4"/>' +
+  '<ellipse cx="160" cy="82" rx="19" ry="5.5"/><ellipse cx="160" cy="82" rx="11" ry="3" stroke-width="1.4"/>' +
+  // posate del piatto davanti
+  '<path d="M134 78 L130 88 M186 78 L190 88 M131 80 L129 76 M133 80 L133 76" stroke-width="1.8"/>' +
+  // calici col vino
+  calice(136, 46, 0, true, 't1', .3) + calice(184, 46, 0, true, 't2', .3) +
+  // vasetto con tre rametti al centro
+  '<path d="M154 70 C152 62 154 58 160 58 C166 58 168 62 166 70"/><path d="M160 58 C158 46 152 40 146 36 M160 58 C160 44 162 36 166 30 M160 58 C164 48 172 44 178 42" stroke-width="1.8"/>' +
+  `<circle cx="146" cy="35" r="3" fill="${VINO}" stroke="${VINO}"/><circle cx="166" cy="29" r="3" fill="${VINO}" stroke="${VINO}"/><circle cx="178" cy="41" r="3" fill="${VINO}" stroke="${VINO}"/>` +
   // candele
-  '<path d="M70 66 L70 30 M76 66 L76 30 M70 30 L76 30 M73 26 C70 20 73 14 73 14 C73 14 77 20 73 26" />' +
-  '<path d="M244 66 L244 24 M250 66 L250 24 M244 24 L250 24 M247 20 C244 14 247 8 247 8 C247 8 251 14 247 20"/>',
-  'Una tavola apparecchiata');
+  '<path d="M74 70 L74 30 M80 70 L80 30 M74 30 L80 30 M70 72 C72 68 82 68 84 72"/>' +
+  `<path d="M77 26 C73 20 76 14 77 10 C79 15 82 20 77 26 Z" fill="${VINO}" stroke="${VINO}" stroke-width="1.2"/>` +
+  '<path d="M240 70 L240 26 M246 70 L246 26 M240 26 L246 26 M236 72 C238 68 248 68 250 72"/>' +
+  `<path d="M243 22 C239 16 242 10 243 6 C245 11 248 16 243 22 Z" fill="${VINO}" stroke="${VINO}" stroke-width="1.2"/>` +
+  stella(30, 40, 8) + stella(292, 50, 7),
+'Una tavola apparecchiata');
 
 const bottiglia = svg('m3', 320, 136,
   // bottiglia inclinata col collo in giù, il vino cade nel calice
