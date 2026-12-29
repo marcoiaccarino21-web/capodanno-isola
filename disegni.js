@@ -28,15 +28,12 @@ const brindisi = svg('m1', 320, 130,
   'Due calici che brindano');
 
 const tavola = svg('m2', 320, 130,
-  // tavola rotonda: tovaglia che ricade a pieghe, piatti, posate, calici e due candele
-  // sedie: due dietro il tavolo, una per lato di profilo
-  '<path d="M80 70 L80 40 C80 36 108 36 108 40 L108 70" fill="#FBF7EF"/><path d="M80 48 L108 48 M89 48 L89 70 M99 48 L99 70" stroke-width="1.6"/><path d="M212 70 L212 40 C212 36 240 36 240 40 L240 70" fill="#FBF7EF"/><path d="M212 48 L240 48 M221 48 L221 70 M231 48 L231 70" stroke-width="1.6"/>' +
-  '<path d="M14 56 L19 56 L19 94 L40 94 L40 100 L14 100 Z" fill="#FBF7EF"/><path d="M15 100 L15 124 M38 100 L38 124 M15 114 L38 114" /><path d="M14 66 L19 66 M14 78 L19 78" stroke-width="1.4"/><path d="M306 56 L301 56 L301 94 L280 94 L280 100 L306 100 Z" fill="#FBF7EF"/><path d="M305 100 L305 124 M282 100 L282 124 M305 114 L282 114" /><path d="M306 66 L301 66 M306 78 L301 78" stroke-width="1.4"/>' +
+  // tavola rotonda: tovaglia a pieghe, vaso di fiori tra due candele, due calici
   '<path d="M50 74 C46 90 44 104 44 116  Q57.0 126 70 118 Q83.0 121 96 116 Q109.0 126 122 118 Q135.0 121 148 116 Q161.0 126 174 118 Q187.0 121 200 116 Q213.0 126 226 118 Q239.0 121 252 116 L276 116 C276 104 274 90 270 74 Z" fill="#FBF7EF"/>' +
   '<path d="M90 86 C88 98 86 108 84 120 M128 89 C127 100 127 110 126 122 M192 89 C193 100 193 110 194 122 M230 86 C232 98 234 108 236 120" stroke-width="1.6"/>' +
   '<ellipse cx="160" cy="74" rx="110" ry="16" fill="#F3ECDF"/>' +
-  // un piatto con forchetta e coltello per ogni sedia
-  '<ellipse cx="74" cy="76" rx="12.3" ry="3.8"/><ellipse cx="74" cy="76" rx="6.8" ry="2.1" stroke-width="1.2"/><path d="M57.6 73.2 L56.6 79.8 M90.3 73.2 L91.3 79.8" stroke-width="1.6"/><ellipse cx="246" cy="76" rx="12.3" ry="3.8"/><ellipse cx="246" cy="76" rx="6.8" ry="2.1" stroke-width="1.2"/><path d="M229.7 73.2 L228.7 79.8 M262.4 73.2 L263.4 79.8" stroke-width="1.6"/><ellipse cx="98" cy="64" rx="10.4" ry="3.2"/><ellipse cx="98" cy="64" rx="5.7" ry="1.8" stroke-width="1.2"/><path d="M83.6 61.6 L82.6 67.2 M112.4 61.6 L113.4 67.2" stroke-width="1.6"/><ellipse cx="222" cy="64" rx="10.4" ry="3.2"/><ellipse cx="222" cy="64" rx="5.7" ry="1.8" stroke-width="1.2"/><path d="M207.6 61.6 L206.6 67.2 M236.4 61.6 L237.4 67.2" stroke-width="1.6"/>' +
+  // due calici col vino ai lati
+  calice(88, 46, 0, true, 't1', .32) + calice(232, 46, 0, true, 't2', .32) +
   // al centro: vaso di fiori tra due candele
   '<path d="M160 48 C152 43 144 36 144 30 M160 48 C157 38 154 26 154 20 M160 48 C164 37 167 24 167 18 M160 48 C169 42 178 35 178 29 M160 48 C160 44 161 39 161 33" stroke-width="1.6"/>' +
   '<path d="M150 40 C144 38 142 44 150 46 Z M171 38 C178 36 180 42 171 45 Z" fill="#1E2B5E" stroke-width="1"/>' +
