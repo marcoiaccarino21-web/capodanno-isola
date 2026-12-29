@@ -154,7 +154,7 @@ function boxScelta(p) {
   return h('div', { class: 'box gold' }, h('h3', {}, p.label + ' · ' + p.country), h('h2', {}, 'Scegliete il piatto'),
     h('p', { class: 'sub' }, 'Decidete insieme: la scelta vale per tutta la squadra e la vedono tutti i compagni.'),
     h('div', { class: 'opzioni' }, opzioni.map(d => h('button', { class: 'nominee', 'aria-pressed': scelto && scelto.id === d.id ? 'true' : 'false', onclick: () => { scegliendo = null; scegli(p.id, d.id); } },
-      h('b', {}, d.label), h('small', {}, d.desc + (d.forno ? ' Usa il forno.' : ''))))),
+      h('b', {}, d.label), h('small', {}, d.desc + (d.forno && !/forno/i.test(d.desc) ? ' Usa il forno.' : ''))))),
     scelto ? h('button', { class: 'btn ghost', onclick: () => { scegliendo = null; render(); } }, 'Tieni ' + scelto.label) : null);
 }
 let scegliendo = null;
