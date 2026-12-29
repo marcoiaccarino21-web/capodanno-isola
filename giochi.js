@@ -169,8 +169,9 @@ export function puntiLupus(g) {
   return p;
 }
 // giallo: 2 punti a chi accusa il colpevole (3 al primo); 4 al colpevole se meno di metà lo accusa
-export function puntiGiallo(accuse, colpevole, narratore) {
-  const ok = accuse.filter(a => a.voter !== narratore && a.suspect === colpevole).sort((a, b) => String(a.at).localeCompare(String(b.at)));
+// le accuse contengono l'id del personaggio (idColpevole), i punti vanno al nome di chi lo interpreta (colpevole)
+export function puntiGiallo(accuse, idColpevole, colpevole, narratore) {
+  const ok = accuse.filter(a => a.voter !== narratore && a.suspect === idColpevole).sort((a, b) => String(a.at).localeCompare(String(b.at)));
   const p = {}; ok.forEach((a, i) => { p[a.voter] = i === 0 ? 3 : 2; });
   const tot = accuse.filter(a => a.voter !== narratore && a.voter !== colpevole).length;
   if (colpevole && ok.length * 2 < tot) p[colpevole] = 4;
@@ -269,7 +270,7 @@ export const CARTE = [
 ];
 export function nuovoTaboo(players, by, opz = {}, rnd = Math.random) {
   const m = shuffle(players, rnd); const met = Math.ceil(m.length / 2);
-  return { tipo: 'taboo', id: String(Date.now()) + Math.floor(rnd() * 1000), by, players, squadre: [m.slice(0, met), m.slice(met)],
+  return { tipo: 'taboo', id: String(Date.now()) + Math.floor(rnd() * 1000), by, players, squadre: { 0: m.slice(0, met), 1: m.slice(met) }, // oggetto: Firestore rifiuta gli array dentro gli array
     punti: [0, 0], durata: opz.durata || 60, obiettivo: opz.obiettivo || 20, mazzo: shuffle(CARTE.map((_, i) => i), rnd), pos: 0,
     sq: 0, giro: [0, 0], fase: 'pronti', turno: null, vince: null };
 }
