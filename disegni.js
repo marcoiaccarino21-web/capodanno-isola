@@ -68,12 +68,13 @@ const bottiglia = svg('m3', 320, 150,
   // capsula rosso vino sul collo, anello della bocca
   `<path d="M138 -7.5 L160 -7.5 L160 7.5 L138 7.5 Z" fill="${VINO}" stroke="${VINO2}" stroke-width="1.6"/><path d="M144 -7.5 L144 7.5" stroke="${VINO2}" stroke-width="1.2"/>` +
   `<path d="M160 -8.5 L165 -8.5 L165 8.5 L160 8.5 Z" fill="${INK}" stroke-width="1.6"/>` +
-  // etichetta: cornice sottile, stemmino, due righe di scritta, ombra in basso dove il vetro gira
+  // etichetta che fascia tutta la bottiglia: cornice sottile, stemmino, righe di scritta, ombra in basso dove il vetro gira
   `<path d="M26 -19 L74 -19 L74 19 L26 19 Z" fill="${CARTA}" stroke="${CARTA}" stroke-width="1"/>` +
   `<path d="M26 11 L74 11 L74 19 L26 19 Z" fill="${OMBRA}" stroke="none"/>` +
   `<path d="M30 -15 L70 -15 L70 15 L30 15 Z" stroke="${VINO}" stroke-width="1.2"/>` +
-  `<circle cx="50" cy="-5" r="4.5" stroke="${VINO}" stroke-width="1.4"/><path d="M48 -5 L52 -5 M50 -7 L50 -3" stroke="${VINO}" stroke-width="1.2"/>` +
-  `<path d="M38 4 L62 4 M42 9 L58 9" stroke="${INK}" stroke-width="1.6"/></g>` +
+  // scritte come su una bottiglia vera: dritte quando è in piedi, quindi di traverso rispetto all'asse
+  `<circle cx="60" cy="0" r="4.5" stroke="${VINO}" stroke-width="1.4"/><path d="M58 0 L62 0 M60 -2 L60 2" stroke="${VINO}" stroke-width="1.2"/>` +
+  `<path d="M48 -11 L48 11 M41 -8 L41 8 M35 -5 L35 5" stroke="${INK}" stroke-width="1.6"/></g>` +
   // filo di vino: esce dalla bocca e cade dritto nel calice
   `<path d="M148.6 78.4 C160 78.6 168 86 170.5 107" stroke="${VINO}" stroke-width="3.4"/>` +
   ombraBicchiere(174, 96, 0, .6, 4, 3) + bicchiere('cg1', 174, 96, 0, .6, 107) +
