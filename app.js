@@ -392,6 +392,9 @@ function svgEl(svg, cls) { const d = h('div', { class: cls }); d.innerHTML = svg
 const myChar = () => { const a = state.giallo.assign.find(x => x.p === me); return a && charById(a.c); };
 const myAccusa = () => me && accuse.find(a => a.id === slug(me));
 
+// segreto, «dove eri» e obiettivo compaiono quando si aprono le buste: 31 dicembre 2026 alle 17:00 ora italiana
+const BUSTE = Date.UTC(2026, 11, 31, 16, 0);
+if (Date.now() < BUSTE) setTimeout(() => render(), BUSTE - Date.now());
 function screenGiallo() {
   const g = state.giallo; const out = [];
   // prima del ritrovamento i giocatori non sanno ancora che Ottavio morirà
@@ -419,7 +422,7 @@ function screenGiallo() {
     else if (!morto && g.round === 0 && !g.via) out.push(h('div', { class: 'box gold' }, h('h3', {}, 'L’ora che conta'),
       h('p', {}, 'Fino al discorso del maestro vale l’ora vera. Dal discorso in poi guarda solo il telefono: quando il maestro dà il via, qui parte l’orologio della villa (dalle 19:20, a metà velocità) e ti avvisa quando tocca a te. Dal via all’allarme ti muovi solo quando te lo dice l’orologio: niente bagno, niente giri per casa.')));
     if (!morto && g.task && g.task.to === me) out.push(h('div', { class: 'box' }, h('h3', {}, 'La tua missione · non mostrarla'), h('div', { class: 'sub' }, passiMissione())));
-    else {
+    else if (morto || g.via || Date.now() >= BUSTE) {
       out.push(h('div', { class: 'box reveal' }, h('h3', {}, 'Il tuo segreto · non mostrarlo'), h('p', {}, genere(c.secret, x.sesso, c.id)),
         c.where ? h('h3', {}, 'Dove eri davvero · 19:20–19:35') : null, c.where ? h('p', {}, genere(c.where, x.sesso, c.id)) : null,
         h('h3', {}, 'Il tuo obiettivo'), h('p', {}, genere(c.goal, x.sesso, c.id))));
