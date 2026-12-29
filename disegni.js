@@ -47,7 +47,7 @@ const bottiglia = svg('m3', 320, 136,
   `<g transform="translate(66 14) rotate(26) scale(.82)">` +
   `<path d="M0 -14 C0 -18 3 -20 8 -20 L92 -20 C104 -20 112 -14 120 -8 C126 -5 132 -5 140 -5 L150 -5 L150 5 L140 5 C132 5 126 5 120 8 C112 14 104 20 92 20 L8 20 C3 20 0 18 0 14 Z" fill="${INK}"/>` +
   `<path d="M150 -7 L156 -7 L156 7 L150 7 Z" fill="${INK}"/>` +
-  `<g transform="translate(48 0) rotate(-26)"><path d="M-21 -10 L21 -10 L21 10 L-21 10 Z" fill="#F3ECDF"/><path d="M-14 -4 L14 -4 M-14 3 L8 3" stroke="${VINO}"/></g></g>` +
+  `<path d="M30 -20 L70 -20 L70 20 L30 20 Z" fill="#F3ECDF" stroke="#F3ECDF" stroke-width="1"/><path d="M30 -20 L30 20 M70 -20 L70 20" stroke-width="2"/><path d="M41 -12 L41 12 M50 -12 L50 12 M59 -8 L59 8" stroke="${VINO}" stroke-width="2.6"/></g>` +
   `<path d="M180 72 C184 78 187 84 188 94" stroke="${VINO}" stroke-width="3.2"/>` +
   calice(192, 82, 0, true, "v3", .6) + stella(282, 34, 9) + scintilla(268, 104, 11) + stella(40, 96, 7) + stella(232, 22, 6),
 'Una bottiglia che versa il vino in un calice');
