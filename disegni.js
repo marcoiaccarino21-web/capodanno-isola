@@ -29,6 +29,9 @@ const brindisi = svg('m1', 320, 130,
 
 const tavola = svg('m2', 320, 130,
   // tavola rotonda: tovaglia che ricade a pieghe, piatti, posate, calici e due candele
+  // sedie: due dietro il tavolo, una per lato di profilo
+  '<path d="M98 70 L98 40 C98 36 126 36 126 40 L126 70" fill="#FBF7EF"/><path d="M98 48 L126 48 M107 48 L107 70 M117 48 L117 70" stroke-width="1.6"/><path d="M194 70 L194 40 C194 36 222 36 222 40 L222 70" fill="#FBF7EF"/><path d="M194 48 L222 48 M203 48 L203 70 M213 48 L213 70" stroke-width="1.6"/>' +
+  '<path d="M14 56 L19 56 L19 94 L40 94 L40 100 L14 100 Z" fill="#FBF7EF"/><path d="M15 100 L15 124 M38 100 L38 124 M15 114 L38 114" /><path d="M14 66 L19 66 M14 78 L19 78" stroke-width="1.4"/><path d="M306 56 L301 56 L301 94 L280 94 L280 100 L306 100 Z" fill="#FBF7EF"/><path d="M305 100 L305 124 M282 100 L282 124 M305 114 L282 114" /><path d="M306 66 L301 66 M306 78 L301 78" stroke-width="1.4"/>' +
   '<path d="M50 74 C46 90 44 104 44 116  Q57.0 126 70 118 Q83.0 121 96 116 Q109.0 126 122 118 Q135.0 121 148 116 Q161.0 126 174 118 Q187.0 121 200 116 Q213.0 126 226 118 Q239.0 121 252 116 L276 116 C276 104 274 90 270 74 Z" fill="#FBF7EF"/>' +
   '<path d="M90 86 C88 98 86 108 84 120 M128 89 C127 100 127 110 126 122 M192 89 C193 100 193 110 194 122 M230 86 C232 98 234 108 236 120" stroke-width="1.6"/>' +
   '<ellipse cx="160" cy="74" rx="110" ry="16" fill="#F3ECDF"/>' +
@@ -48,7 +51,7 @@ const tavola = svg('m2', 320, 130,
   `<path d="M77 26 C73 20 76 14 77 10 C79 15 82 20 77 26 Z" fill="${VINO}" stroke="${VINO}" stroke-width="1.2"/>` +
   '<path d="M240 70 L240 26 M246 70 L246 26 M240 26 L246 26 M236 72 C238 68 248 68 250 72"/>' +
   `<path d="M243 22 C239 16 242 10 243 6 C245 11 248 16 243 22 Z" fill="${VINO}" stroke="${VINO}" stroke-width="1.2"/>` +
-  stella(30, 40, 8) + stella(292, 50, 7),
+  stella(40, 30, 8) + stella(282, 34, 7),
 'Una tavola apparecchiata');
 
 const bottiglia = svg('m3', 320, 136,
