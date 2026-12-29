@@ -36,8 +36,11 @@ function bicchiere(id, x, y, rot, sc, livello) {
     `<g transform="${T}">` +
     `<path d="M-14 5 C-15.5 15 -12.5 26 -7 33" stroke="${CARTA}" stroke-width="2.6" opacity=".95"/>` +
     `<path d="${coppa}"/><ellipse cx="0" cy="0" rx="20" ry="3.6" fill="${CARTA}" fill-opacity=".55" stroke-width="1.8"/>` +
-    `<path d="M0 41 C-1.4 46 -1.2 70 -1.6 78 M0 41 C1.4 46 1.2 70 1.6 78" stroke-width="2"/>` +
-    `<ellipse cx="0" cy="80.5" rx="15" ry="3.4" fill="${CARTA}"/></g>`;
+    // stelo che si allarga in basso e piede a disco con lo spessore, ombreggiato a destra
+    `<path d="M-1.6 41.5 C-1.3 50 -1.2 66 -1.4 74 C-1.6 77 -5 78.4 -10 79.2 L10 79.2 C5 78.4 1.6 77 1.4 74 C1.2 66 1.3 50 1.6 41.5 Z" fill="${CARTA}" stroke-width="1.8"/>` +
+    `<path d="M-15 80.6 C-15 78.4 -8 77.4 0 77.4 C8 77.4 15 78.4 15 80.6 L15 81.8 C15 84 8 85 0 85 C-8 85 -15 84 -15 81.8 Z" fill="${CARTA}" stroke-width="1.9"/>` +
+    `<path d="M4 78 C10 78.3 14 79.2 14.2 80.8 C11 82 7 82.4 3 82.4 Z" fill="${OMBRA}" stroke="none"/>` +
+    `<path d="M-15 80.6 C-15 82.6 -8 83.6 0 83.6 C8 83.6 15 82.6 15 80.6" stroke-width="1.3"/></g>`;
 }
 
 const brindisi = svg('m1', 320, 132,
@@ -45,7 +48,7 @@ const brindisi = svg('m1', 320, 132,
   bicchiere('cb1', 137, 34, 15, 1, 55) + bicchiere('cb2', 183, 34, -15, 1, 55) +
   // tintinnio
   '<path d="M152 17 L148 9 M160 14 L160 4 M168 17 L172 9" stroke-width="2"/>' +
-  stella(70, 40, 11) + stella(256, 34, 9) + stella(44, 94, 6) + scintilla(278, 92, 13) + scintilla(92, 106, 8),
+  stella(70, 40, 11) + stella(256, 34, 9) + stella(36, 96, 6) + scintilla(278, 92, 13) + scintilla(66, 112, 8),
   'Due calici che brindano');
 
 const bottiglia = svg('m3', 320, 150,
@@ -68,12 +71,8 @@ const bottiglia = svg('m3', 320, 150,
   bicchiere('cg1', 174, 96, 0, .6, 107) +
   // piccola onda dove il filo tocca il vino
   `<path d="M166.5 108.8 C168.5 107.4 172.5 107.4 174.5 108.8" stroke="${CARTA}" stroke-width="1.2"/>` +
-  // piano del tavolo, ombra del calice verso destra, tappo appoggiato
-  `<path d="M184 144.6 C194 142.6 208 142.6 214 144.1 C208 146.2 194 146.4 184 145.4 Z" fill="${OMBRA}" stroke="none"/>` +
-  `<path d="M110 145.2 L272 145.2" stroke-width="1.4"/>` +
-  `<g transform="translate(232 137.6) rotate(-8)"><path d="M0 0 L14 0 L14 7 L0 7 Z" fill="${OMBRA}" stroke="none" transform="translate(3 1.5)"/>` +
-  `<path d="M0 0 L14 0 L14 7 L0 7 Z" fill="#E7D3B0" stroke-width="1.6"/><ellipse cx="14" cy="3.5" rx="1.6" ry="3.5" fill="${VINO}" stroke="${VINO}" stroke-width="1"/>` +
-  `<circle cx="4" cy="2.5" r=".6" fill="${INK}" stroke="none"/><circle cx="8" cy="4.6" r=".6" fill="${INK}" stroke="none"/></g>` +
+  // ombra del calice verso destra (luce da sinistra)
+  `<path d="M178 146.6 C190 144.8 206 144.8 213 146.2 C206 148.4 190 148.6 178 147.6 Z" fill="${OMBRA}" stroke="none"/>` +
   stella(272, 40, 9) + scintilla(282, 100, 11) + stella(64, 116, 7) + stella(214, 24, 6) + stella(30, 24, 6),
 'Una bottiglia che versa il vino in un calice');
 
