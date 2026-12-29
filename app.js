@@ -199,7 +199,8 @@ function screenOscar() {
   if (state.opened) return screenSpoglio(spoglioCategories(state));
   if (!state.votingOpen) return [h('div', { class: 'box' }, h('h3', {}, 'Gli Oscar del Capodanno'), h('h2', {}, 'Le urne sono chiuse'),
     h('p', { class: 'sub' }, 'Si vota il 1° gennaio. Le categorie:'),
-    h('div', { class: 'list' }, CATEGORIES.map(c => h('div', { class: 'item' }, h('b', {}, c.kind === 'dish' ? 'Piatto' : c.kind === 'auto' ? 'Dalle accuse' : c.kind === 'torneo' ? 'Dal torneo' : 'Persona'), h('span', {}, c.label)))))];
+    h('ol', { class: 'premi' }, CATEGORIES.map(c => h('li', {}, h('span', {}, c.label),
+      c.kind === 'auto' ? h('small', {}, ' · dalle accuse del giallo') : c.kind === 'torneo' ? h('small', {}, ' · dal torneo dei giochi') : null))))];
   if (myBallot()) return [h('div', { class: 'box reveal' }, h('h3', {}, 'Scheda nell’urna'), h('h2', {}, 'Hai votato'),
     h('p', { class: 'sub' }, `Hanno votato ${ballots.length} su ${state.people.length}. Le buste si aprono tutti insieme.`))];
   if (!flow) return [h('div', { class: 'box' }, h('h3', {}, 'Urne aperte'), h('h2', {}, 'Tocca a te, ' + me),
@@ -336,6 +337,13 @@ function ritratto(key, cls) {
 }
 const genere0 = (t, s, id) => !s ? t : s === 'F' ? femminile(id, t.replace(/un figlio o una figlia/g, 'una figlia')) : t.replace(/un figlio o una figlia/g, 'un figlio');
 // accorda anche i riferimenti agli altri personaggi interpretati da ragazze (es. «il segretario» → «la segretaria»)
+// testo lungo: la prima frase fa da attacco, il resto va a capo ogni due frasi
+function paragrafi(t) {
+  const frasi = t.match(/[^.!?]+[.!?]+(\s+|$)/g) || [t];
+  const out = [h('p', { class: 'attacco' }, frasi[0].trim())];
+  for (let i = 1; i < frasi.length; i += 2) out.push(h('p', { class: 'sub' }, frasi.slice(i, i + 2).join('').trim()));
+  return out;
+}
 const altri = t => (state.giallo.assign || []).reduce((x, a) => pers(a).sesso === 'F' && RIF_F[a.c] ? RIF_F[a.c].reduce((y, [m, f]) => y.split(m).join(f), x) : x, t || '');
 const genere = (t, s, id) => altri(genere0(t, s, id));
 // come interpretare il personaggio: carattere, voce, frasi, gesto, cosa pensa degli altri
@@ -375,7 +383,7 @@ function screenGiallo() {
   // prima del ritrovamento i giocatori non sanno ancora che Ottavio morirà
   const morto = !!g.call || g.round > 0;
   const prologo = GIALLO.setting.split(' Dopo il brindisi')[0];
-  out.push(h('div', { class: 'box' }, h('h3', {}, 'Cena con delitto · 31 sera'), h('h2', {}, GIALLO.title), h('p', { class: 'sub' }, altri(morto ? GIALLO.setting : prologo))));
+  out.push(h('div', { class: 'box' }, h('h3', {}, 'Cena con delitto · 31 sera'), h('h2', {}, GIALLO.title), ...paragrafi(altri(morto ? GIALLO.setting : prologo))));
   if (!g.assign.length) {
     out.push(h('div', { class: 'box' }, h('p', { class: 'sub' }, 'I personaggi si assegnano da soli appena qualcuno apre l’app: tra un attimo qui vedrai chi sei. Il resto lo scoprirai durante la serata.')));
     return out;
@@ -1024,8 +1032,8 @@ function boxInstalla() {
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const istruzioni = ios ? 'In Safari tocca Condividi (il quadrato con la freccia in su), poi «Aggiungi alla schermata Home».'
     : 'Dal menu del browser (i tre puntini in alto) scegli «Installa app» o «Aggiungi a schermata Home».';
-  return h('div', { class: 'box' }, h('h3', {}, 'Mettila sul telefono'),
-    h('p', { class: 'sub' }, 'Installala come un’app: si apre a schermo intero dall’icona, senza cercare il link.'),
+  return h('div', { class: 'striscia' },
+    h('p', { class: 'small' }, h('strong', {}, 'Mettila sul telefono: '), 'si apre a schermo intero dall’icona, senza cercare il link.'),
     richiestaInstalla ? null : h('p', { class: 'small' }, istruzioni),
     h('div', { class: 'row' },
       richiestaInstalla ? h('button', { class: 'btn', style: 'flex:2', onclick: async () => { const r = richiestaInstalla; richiestaInstalla = null; r.prompt(); try { if ((await r.userChoice).outcome === 'accepted') save('installa', 'fatto'); } catch {} render(); } }, 'Installa') : null,
@@ -1157,13 +1165,37 @@ setInterval(() => {
 }, 1000);
 
 /* ---------- impaginazione ---------- */
+const NOMI_TAB = { squadra: 'Cena dei mondi', giallo: 'Giallo', oscar: 'Oscar', giochi: 'Giochi', regia: 'Regia' };
+// icone a tratto della barra in basso, stesso inchiostro dei disegni (svg fissi, niente dati utente)
+const ICONE_TAB = {
+  squadra: '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5 C8.5 7 8.5 17 12 20.5 M12 3.5 C15.5 7 15.5 17 12 20.5 M3.8 9.5 L20.2 9.5 M3.8 14.5 L20.2 14.5"/>',
+  giallo: '<circle cx="10" cy="10" r="6"/><path d="M14.5 14.5 L20 20" stroke-width="3"/>',
+  oscar: '<path d="M3.5 7 L20.5 7 L20.5 18 L3.5 18 Z"/><path d="M3.5 7 L12 13 L20.5 7"/><circle cx="12" cy="13" r="2.2" fill="currentColor"/>',
+  giochi: '<path d="M6 4.5 L14 4.5 L14 19.5 L6 19.5 Z" transform="rotate(-10 10 12)"/><path d="M10 5 L18 5 L18 20 L10 20 Z" fill="var(--paper)"/><path d="M14 10.5 C12.5 9 11.6 11 14 13.6 C16.4 11 15.5 9 14 10.5 Z" fill="currentColor" stroke-width="1"/>',
+  regia: '<circle cx="12" cy="12" r="3"/><path d="M12 3 L12 6 M12 18 L12 21 M3 12 L6 12 M18 12 L21 12 M5.6 5.6 L7.8 7.8 M16.2 16.2 L18.4 18.4 M5.6 18.4 L7.8 16.2 M16.2 7.8 L18.4 5.6"/>'
+};
+const iconaTab = id => { const sp = document.createElement('span'); sp.className = 'icona';
+  sp.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONE_TAB[id] || ''}</svg>`; return sp; };
+// etichette in macchina da scrivere: ogni pezzo tra i «·» resta intero, così non vanno a capo a metà
+function etichetteIntere(root) {
+  for (const el of root.querySelectorAll('h3')) {
+    if (el.children.length || !el.textContent.includes(' · ')) continue;
+    const parti = el.textContent.split(' · ');
+    el.replaceChildren(...parti.flatMap((t, i) => [i ? ' · ' : null, h('span', { class: 'seg' }, t)]).filter(Boolean));
+  }
+}
 function render() {
   const app = document.getElementById('app'); const nav = document.getElementById('tabs');
   const dis = document.createElement('div'); dis.innerHTML = DISEGNI[SOLO ? 'giallo' : (!me ? 'chi' : tab)] || DISEGNI.chi; // disegni fissi del repo, niente dati utente
-  const head = h('header', {}, dis.firstChild, h('p', { class: 'eyebrow' }, SOLO ? 'Cena con delitto' : 'Isola Sant’Antonio · 30.12 – 1.1'),
-    SOLO ? h('h1', {}, 'Delitto ', h('em', {}, 'a Villa Ferraris')) : h('h1', {}, 'Capodanno ', h('em', {}, '2027')),
-    me && tab !== 'chi' ? h('p', { class: 'small' }, 'Sei ', h('strong', {}, me), ' · ',
-      h('button', { class: 'btn ghost', style: 'padding:4px 10px;min-height:32px;font-size:13px', onclick: () => { me = null; save('me', null); go('chi'); } }, 'Non sono io')) : null);
+  // nelle schede l'intestazione si stringe: disegno piccolo a sinistra e nome della scheda; quella grande resta per «Chi sei?» e l'attesa
+  const compatta = !SOLO && me && configured && loaded && tab !== 'chi' && !chiusa() && NOMI_TAB[tab];
+  const nonSonoIo = me && tab !== 'chi' ? h('p', { class: 'small' }, 'Sei ', h('strong', {}, me), ' · ',
+      h('button', { class: 'btn ghost', style: 'padding:4px 10px;min-height:32px;font-size:13px', onclick: () => { me = null; save('me', null); go('chi'); } }, 'Non sono io')) : null;
+  const head = compatta
+    ? h('header', { class: 'compatta' }, dis.firstChild, h('div', { class: 'testa' },
+        h('p', { class: 'eyebrow' }, 'Capodanno 2027 · Isola'), h('h1', {}, NOMI_TAB[tab]), nonSonoIo))
+    : h('header', {}, dis.firstChild, h('p', { class: 'eyebrow' }, SOLO ? 'Cena con delitto' : 'Isola Sant’Antonio · 30.12 – 1.1'),
+    SOLO ? h('h1', {}, 'Delitto ', h('em', {}, 'a Villa Ferraris')) : h('h1', {}, 'Capodanno ', h('em', {}, '2027')), nonSonoIo);
   let body;
   if (!configured) body = [h('div', { class: 'warn' }, 'App non ancora collegata a Firebase: incolla la configurazione in config.js (vedi LEGGIMI).')];
   else if (!loaded) body = [h('p', { class: 'sub' }, 'Caricamento…')];
@@ -1171,7 +1203,7 @@ function render() {
   else if (tab === 'chi' || (!me && tab !== 'regia')) body = screenChi();
   else if (chiusa() && tab !== 'regia') body = screenAttesa();
   else body = { squadra: screenSquadra, giallo: screenGiallo, oscar: screenOscar, giochi: screenGiochi, regia: screenRegia }[tab]();
-  if (configured && loaded) { const bi = boxInstalla(); if (bi) body = body[0]?.id === 'attesa' ? [body[0], bi, ...body.slice(1)] : [bi, ...body]; }
+  if (configured && loaded) { const bi = boxInstalla(); if (bi) body = [...body, bi]; }
   if (configured && loaded) { assegnaSeServe(); segnaPresenza(); }
   const foot = !admin && tab !== 'regia' && configured ? h('button', { class: 'btn ghost', style: 'align-self:center;font-size:13px;min-height:36px;padding:6px 14px;opacity:.7', onclick: () => go('regia') }, 'Area organizzatore') : null;
   app.replaceChildren(...[head, error ? h('p', { class: 'warn', role: 'alert' }, error) : null, ...body, foot].filter(Boolean));
@@ -1180,7 +1212,9 @@ function render() {
   if (admin) tabs.push(['regia', 'Regia']);
   ordineTab = tabs.map(t => t[0]);
   nav.style.setProperty('--n', tabs.length);
-  nav.replaceChildren(...tabs.map(([id, label]) => h('button', { 'aria-current': tab === id ? 'page' : null, onclick: () => go(me || id === 'regia' ? id : 'chi') }, label)));
+  nav.replaceChildren(...tabs.map(([id, label]) => h('button', { 'aria-current': tab === id ? 'page' : null, onclick: () => go(me || id === 'regia' ? id : 'chi') }, iconaTab(id), h('span', {}, label))),
+    tabs.length > 1 ? h('div', { class: 'puntini', 'aria-hidden': 'true' }, tabs.map(([id]) => h('i', { class: tab === id ? 'on' : null }))) : null);
+  etichetteIntere(app);
   nav.hidden = !configured || (loaded && chiusa());
   avanzaGioco();
   showCall();
