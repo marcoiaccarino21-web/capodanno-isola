@@ -63,8 +63,8 @@ const brindisi = svg('m1', 320, 132,
 
 const bottiglia = svg('m3', 320, 150,
   // bottiglia di vetro scuro inclinata: spalla, collo con capsula, etichetta; il vino scende nel calice
-  `<path transform="translate(40 55) rotate(14) scale(.7)" d="M4 -19 L94 -19 C110 -19 116 -7 132 -6.5 L160 -6.5 L160 6.5 L132 6.5 C116 7 110 19 94 19 L4 19 C1 19 0 16 0 12 L0 -12 C0 -16 1 -19 4 -19 Z M160 -8.5 L165 -8.5 L165 8.5 L160 8.5 Z" fill="${OMBRA}" stroke="none"/>` +
-  `<g transform="translate(34 50) rotate(14) scale(.7)">` +
+  `<path transform="translate(36 36) rotate(22) scale(.7)" d="M4 -19 L94 -19 C110 -19 116 -7 132 -6.5 L160 -6.5 L160 6.5 L132 6.5 C116 7 110 19 94 19 L4 19 C1 19 0 16 0 12 L0 -12 C0 -16 1 -19 4 -19 Z M160 -8.5 L165 -8.5 L165 8.5 L160 8.5 Z" fill="${OMBRA}" stroke="none"/>` +
+  `<g transform="translate(30 30) rotate(22) scale(.7)">` +
   `<path d="M4 -19 L94 -19 C110 -19 116 -7 132 -6.5 L160 -6.5 L160 6.5 L132 6.5 C116 7 110 19 94 19 L4 19 C1 19 0 16 0 12 L0 -12 C0 -16 1 -19 4 -19 Z" fill="${INK}"/>` +
   // riflesso lungo il vetro in alto (luce da sinistra in alto)
   `<path d="M8 -13 L88 -13 C100 -13 108 -9 114 -5 M126 -3 L156 -3" stroke="${CARTA}" stroke-width="2.4" opacity=".45"/>` +
@@ -78,14 +78,16 @@ const bottiglia = svg('m3', 320, 150,
   // scritte come su una bottiglia vera: dritte quando è in piedi, quindi di traverso rispetto all'asse
   `<circle cx="60" cy="0" r="4.5" stroke="${VINO}" stroke-width="1.4"/><path d="M58 0 L62 0 M60 -2 L60 2" stroke="${VINO}" stroke-width="1.2"/>` +
   `<path d="M48 -11 L48 11 M41 -8 L41 8 M35 -5 L35 5" stroke="${INK}" stroke-width="1.6"/></g>` +
-  // filo di vino: esce dalla bocca e cade dritto nel calice
-  `<path d="M148.6 78.4 C160 78.6 168 86 170.5 107" stroke="${VINO}" stroke-width="3.4"/>` +
-  ombraBicchiere(174, 96, 0, .6, 4, 3) + bicchiere('cg1', 174, 96, 0, .6, 107) +
-  // cerchio d'onda dove il filo tocca il vino
-  `<path d="M167.4 107.4 C168.6 106.2 170 106 170.8 106.3 M172.4 106.4 C173.2 106.6 174 107 174.4 107.6" stroke="${CARTA}" stroke-width=".9" opacity=".8"/>` +
+  // filo di vino: esce dal labbro della bocca nella direzione del collo, cade ad arco e si assottiglia
+  `<path d="M136.8 72.2 C142 74.2 149.4 84 150.1 107.6 L152.4 107.6 C151.6 86.4 143.4 77.4 137.8 75.8 Z" fill="${VINO}" stroke="none"/>` +
+  `<path d="M139.2 73.6 C143 75.4 147 80 148.6 88" stroke="${CARTA}" stroke-width=".7" opacity=".55"/>` +
+  ombraBicchiere(156, 96, 0, .6, 4, 3) + bicchiere('cg1', 156, 96, 0, .6, 107) +
+  // il filo si vede anche attraverso il vetro, fino al vino; dove entra un anello si allarga
+  `<path d="M149.7 96.6 C150 100 150.1 104 150.1 107.6 L152.4 107.6 C152.3 104 152.1 100 151.9 96.6 Z" fill="${VINO}" stroke="none" opacity=".85"/>` +
+  `<ellipse cx="151.2" cy="107.8" rx="5" ry="1.1" stroke="${VINO2}" stroke-width=".6" opacity=".7"/>` +
   // ombra del calice verso destra (luce da sinistra)
-  `<path d="M178 146.6 C190 144.8 206 144.8 213 146.2 C206 148.4 190 148.6 178 147.6 Z" fill="${OMBRA}" stroke="none"/>` +
-  stella(272, 40, 9) + scintilla(282, 100, 11) + stella(64, 116, 7) + stella(214, 24, 6) + stella(30, 24, 6),
+  `<path d="M160 146.6 C172 144.8 188 144.8 195 146.2 C188 148.4 172 148.6 160 147.6 Z" fill="${OMBRA}" stroke="none"/>` +
+  stella(272, 40, 9) + scintilla(282, 100, 11) + stella(64, 116, 7) + stella(214, 24, 6) + stella(20, 80, 6),
 'Una bottiglia che versa il vino in un calice');
 
 const premio = svg('m6', 320, 132,
