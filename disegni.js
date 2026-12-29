@@ -30,28 +30,21 @@ const brindisi = svg('m1', 320, 130,
 const tavola = svg('m2', 320, 130,
   // tavola rotonda: tovaglia che ricade a pieghe, piatti, posate, calici e due candele
   // sedie: due dietro il tavolo, una per lato di profilo
-  '<path d="M98 70 L98 40 C98 36 126 36 126 40 L126 70" fill="#FBF7EF"/><path d="M98 48 L126 48 M107 48 L107 70 M117 48 L117 70" stroke-width="1.6"/><path d="M194 70 L194 40 C194 36 222 36 222 40 L222 70" fill="#FBF7EF"/><path d="M194 48 L222 48 M203 48 L203 70 M213 48 L213 70" stroke-width="1.6"/>' +
+  '<path d="M80 70 L80 40 C80 36 108 36 108 40 L108 70" fill="#FBF7EF"/><path d="M80 48 L108 48 M89 48 L89 70 M99 48 L99 70" stroke-width="1.6"/><path d="M212 70 L212 40 C212 36 240 36 240 40 L240 70" fill="#FBF7EF"/><path d="M212 48 L240 48 M221 48 L221 70 M231 48 L231 70" stroke-width="1.6"/>' +
   '<path d="M14 56 L19 56 L19 94 L40 94 L40 100 L14 100 Z" fill="#FBF7EF"/><path d="M15 100 L15 124 M38 100 L38 124 M15 114 L38 114" /><path d="M14 66 L19 66 M14 78 L19 78" stroke-width="1.4"/><path d="M306 56 L301 56 L301 94 L280 94 L280 100 L306 100 Z" fill="#FBF7EF"/><path d="M305 100 L305 124 M282 100 L282 124 M305 114 L282 114" /><path d="M306 66 L301 66 M306 78 L301 78" stroke-width="1.4"/>' +
   '<path d="M50 74 C46 90 44 104 44 116  Q57.0 126 70 118 Q83.0 121 96 116 Q109.0 126 122 118 Q135.0 121 148 116 Q161.0 126 174 118 Q187.0 121 200 116 Q213.0 126 226 118 Q239.0 121 252 116 L276 116 C276 104 274 90 270 74 Z" fill="#FBF7EF"/>' +
   '<path d="M90 86 C88 98 86 108 84 120 M128 89 C127 100 127 110 126 122 M192 89 C193 100 193 110 194 122 M230 86 C232 98 234 108 236 120" stroke-width="1.6"/>' +
   '<ellipse cx="160" cy="74" rx="110" ry="16" fill="#F3ECDF"/>' +
-  // piatti
-  '<ellipse cx="106" cy="73" rx="17" ry="5"/><ellipse cx="106" cy="73" rx="10" ry="2.8" stroke-width="1.4"/>' +
-  '<ellipse cx="214" cy="73" rx="17" ry="5"/><ellipse cx="214" cy="73" rx="10" ry="2.8" stroke-width="1.4"/>' +
-  '<ellipse cx="160" cy="82" rx="19" ry="5.5"/><ellipse cx="160" cy="82" rx="11" ry="3" stroke-width="1.4"/>' +
-  // posate del piatto davanti
-  '<path d="M134 78 L130 88 M186 78 L190 88 M131 80 L129 76 M133 80 L133 76" stroke-width="1.8"/>' +
-  // calici col vino
-  calice(136, 46, 0, true, 't1', .3) + calice(184, 46, 0, true, 't2', .3) +
-  // vasetto con tre rametti al centro
-  '<path d="M154 70 C152 62 154 58 160 58 C166 58 168 62 166 70"/><path d="M160 58 C158 46 152 40 146 36 M160 58 C160 44 162 36 166 30 M160 58 C164 48 172 44 178 42" stroke-width="1.8"/>' +
-  `<circle cx="146" cy="35" r="3" fill="${VINO}" stroke="${VINO}"/><circle cx="166" cy="29" r="3" fill="${VINO}" stroke="${VINO}"/><circle cx="178" cy="41" r="3" fill="${VINO}" stroke="${VINO}"/>` +
-  // candele
-  '<path d="M74 70 L74 30 M80 70 L80 30 M74 30 L80 30 M70 72 C72 68 82 68 84 72"/>' +
-  `<path d="M77 26 C73 20 76 14 77 10 C79 15 82 20 77 26 Z" fill="${VINO}" stroke="${VINO}" stroke-width="1.2"/>` +
-  '<path d="M240 70 L240 26 M246 70 L246 26 M240 26 L246 26 M236 72 C238 68 248 68 250 72"/>' +
-  `<path d="M243 22 C239 16 242 10 243 6 C245 11 248 16 243 22 Z" fill="${VINO}" stroke="${VINO}" stroke-width="1.2"/>` +
-  stella(40, 30, 8) + stella(282, 34, 7),
+  // piatti con forchetta e coltello tutto intorno
+  '<ellipse cx="76" cy="74" rx="11.7" ry="3.6"/><ellipse cx="76" cy="74" rx="6.4" ry="2.0" stroke-width="1.2"/><path d="M60.3 71.3 L59.3 77.6 M91.7 71.3 L92.7 77.6" stroke-width="1.6"/><ellipse cx="244" cy="74" rx="11.7" ry="3.6"/><ellipse cx="244" cy="74" rx="6.4" ry="2.0" stroke-width="1.2"/><path d="M228.3 71.3 L227.3 77.6 M259.7 71.3 L260.7 77.6" stroke-width="1.6"/><ellipse cx="118" cy="85" rx="13.0" ry="4.0"/><ellipse cx="118" cy="85" rx="7.2" ry="2.2" stroke-width="1.2"/><path d="M101.0 82.0 L100.0 89.0 M135.0 82.0 L136.0 89.0" stroke-width="1.6"/><ellipse cx="202" cy="85" rx="13.0" ry="4.0"/><ellipse cx="202" cy="85" rx="7.2" ry="2.2" stroke-width="1.2"/><path d="M185.0 82.0 L184.0 89.0 M219.0 82.0 L220.0 89.0" stroke-width="1.6"/><ellipse cx="160" cy="89" rx="13.7" ry="4.2"/><ellipse cx="160" cy="89" rx="7.5" ry="2.3" stroke-width="1.2"/><path d="M142.3 85.8 L141.3 93.2 M177.7 85.8 L178.7 93.2" stroke-width="1.6"/><ellipse cx="112" cy="64" rx="9.8" ry="3.0"/><ellipse cx="112" cy="64" rx="5.4" ry="1.7" stroke-width="1.2"/><path d="M98.2 61.8 L97.2 67.0 M125.8 61.8 L126.8 67.0" stroke-width="1.6"/><ellipse cx="208" cy="64" rx="9.8" ry="3.0"/><ellipse cx="208" cy="64" rx="5.4" ry="1.7" stroke-width="1.2"/><path d="M194.2 61.8 L193.2 67.0 M221.8 61.8 L222.8 67.0" stroke-width="1.6"/>' +
+  // al centro: vaso di fiori tra due candele
+  '<path d="M160 48 C152 43 144 36 144 30 M160 48 C157 38 154 26 154 20 M160 48 C164 37 167 24 167 18 M160 48 C169 42 178 35 178 29 M160 48 C160 44 161 39 161 33" stroke-width="1.6"/>' +
+  '<path d="M150 40 C144 38 142 44 150 46 Z M171 38 C178 36 180 42 171 45 Z" fill="#1E2B5E" stroke-width="1"/>' +
+  `<g fill="${VINO}" stroke="${VINO}" stroke-width="1"><circle cx="144.0" cy="26.5" r="3.2"/><circle cx="147.3" cy="28.9" r="3.2"/><circle cx="146.1" cy="32.8" r="3.2"/><circle cx="141.9" cy="32.8" r="3.2"/><circle cx="140.7" cy="28.9" r="3.2"/></g><circle cx="144" cy="30" r="1.9" fill="#F3ECDF" stroke="#F3ECDF"/><g fill="${VINO}" stroke="${VINO}" stroke-width="1"><circle cx="154.0" cy="16.5" r="3.2"/><circle cx="157.3" cy="18.9" r="3.2"/><circle cx="156.1" cy="22.8" r="3.2"/><circle cx="151.9" cy="22.8" r="3.2"/><circle cx="150.7" cy="18.9" r="3.2"/></g><circle cx="154" cy="20" r="1.9" fill="#F3ECDF" stroke="#F3ECDF"/><g fill="${VINO}" stroke="${VINO}" stroke-width="1"><circle cx="167.0" cy="14.5" r="3.2"/><circle cx="170.3" cy="16.9" r="3.2"/><circle cx="169.1" cy="20.8" r="3.2"/><circle cx="164.9" cy="20.8" r="3.2"/><circle cx="163.7" cy="16.9" r="3.2"/></g><circle cx="167" cy="18" r="1.9" fill="#F3ECDF" stroke="#F3ECDF"/><g fill="${VINO}" stroke="${VINO}" stroke-width="1"><circle cx="178.0" cy="25.5" r="3.2"/><circle cx="181.3" cy="27.9" r="3.2"/><circle cx="180.1" cy="31.8" r="3.2"/><circle cx="175.9" cy="31.8" r="3.2"/><circle cx="174.7" cy="27.9" r="3.2"/></g><circle cx="178" cy="29" r="1.9" fill="#F3ECDF" stroke="#F3ECDF"/><g fill="${VINO}" stroke="${VINO}" stroke-width="1"><circle cx="161.0" cy="29.5" r="3.2"/><circle cx="164.3" cy="31.9" r="3.2"/><circle cx="163.1" cy="35.8" r="3.2"/><circle cx="158.9" cy="35.8" r="3.2"/><circle cx="157.7" cy="31.9" r="3.2"/></g><circle cx="161" cy="33" r="1.9" fill="#F3ECDF" stroke="#F3ECDF"/>` +
+  '<path d="M150 72 C142 62 145 54 154 52 L154 47 C154 45 166 45 166 47 L166 52 C175 54 178 62 170 72 Z" fill="#FBF7EF"/><path d="M148 62 C156 65 164 65 172 62" stroke="#A3262F" stroke-width="1.6"/>' +
+  '<path d="M128 72 L128 42 M133 72 L133 42 M128 42 L133 42 M124 73 C126 70 135 70 137 73 M187 72 L187 42 M192 72 L192 42 M187 42 L192 42 M183 73 C185 70 194 70 196 73"/>' +
+  `<path d="M130.5 38 C127 33 130 28 130.5 24 C132 29 135 33 130.5 38 Z M189.5 38 C186 33 189 28 189.5 24 C191 29 194 33 189.5 38 Z" fill="${VINO}" stroke="${VINO}" stroke-width="1.2"/>` +
+  stella(44, 26, 9) + stella(276, 22, 8) + stella(96, 12, 6) + stella(224, 10, 6) + scintilla(64, 46, 9) + scintilla(258, 46, 9) + stella(208, 22, 5) + stella(112, 22, 5),
 'Una tavola apparecchiata');
 
 const bottiglia = svg('m3', 320, 136,
