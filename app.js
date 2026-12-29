@@ -1,7 +1,7 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getFirestore, doc, collection, onSnapshot, setDoc, updateDoc, deleteDoc, getDocs } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { firebaseConfig, ADMIN_PIN } from './config.js';
-import { MENUS, PORTATE, chosenDishes, COMUNE, doppioni, CATEGORIES, DISHES, SPESA, RICETTE, dishById, slug, draw, menuById, teamOf, teamLabel, nominees, activeCategories, spoglioCategories, detectives, tally, nominations, assignCharacters } from './logic.js';
+import { MENUS, PORTATE, chosenDishes, COMUNE, CATEGORIES, DISHES, SPESA, RICETTE, dishById, slug, draw, menuById, teamOf, teamLabel, nominees, activeCategories, spoglioCategories, detectives, tally, nominations, assignCharacters } from './logic.js';
 import { GIALLO, femminile, RIF_F } from './giallo.js';
 import { classifica, puntiImpostore, puntiLupus, puntiGiallo, PAROLE, nuovoImpostore, cartaImpostore, contaVoti, piuVotati, RUOLI, lupiConsigliati, nuovoLupus, ruoloDi, vivi, bersagliNotte, notteCompleta, risolviNotte, giornoCompleto, risolviGiorno, nuovaNotte, slugG, nuovoAssassino, viviA, uccidi, annullaUltima, puntiAssassino, nuovoTaboo, spiega, cartaTaboo, puntiTaboo } from './giochi.js';
 // ?giallo nel link: app solo per la cena con delitto (niente programma, squadre e Oscar)
@@ -103,44 +103,42 @@ function bottoneVoce(k, cosa, qt, onPresa) {
     h('span', {}, cosa), h('small', {}, qt));
 }
 
-// spesa comune alla Metro, prima del sorteggio: aperta finché non ci sono le squadre
-function boxComune() {
-  const chiavi = COMUNE.flatMap((g, gi) => g.voci.map((v, i) => 'c' + gi + '-' + i));
-  const presi = chiavi.filter(vocePresa).length;
-  return h('details', { class: 'box ricetta', open: !state.teams.length },
-    h('summary', {}, h('h3', {}, 'Spesa comune · Metro, 30 mattina'), h('strong', {}, presi + ' su ' + chiavi.length + ' nel carrello'),
-      h('span', { class: 'small' }, 'Per tutti e tre i giorni. Le spunte le vedono tutti in tempo reale: dividetevi i reparti.')),
-    COMUNE.map((g, gi) => [h('p', { class: 'squadra-piatto' }, g.gruppo),
-      h('div', { class: 'spesa' }, g.voci.map(([cosa, qt, nota], i) => bottoneVoce('c' + gi + '-' + i, cosa, qt + (nota ? ' · ' + nota : ''))))]).flat());
+// lista della spesa unica: spesa comune + ingredienti dei piatti scelti dalle squadre (dosi per 6).
+// Le voci "dalla spesa comune" o "da casa" dei piatti non si ripetono; quelle uguali in due piatti si sommano (reti e cassette no).
+var listaAperta = null; // null = ancora non toccata: aperta di default
+function vociPiatti() {
+  const piatti = PORTATE.map(p => dishById((state.scelte || {})[p.id])).filter(Boolean);
+  const per = new Map();
+  for (const d of piatti) (SPESA[d.id] || []).forEach(([cosa, qt], i) => {
+    if (/dalla spesa comune|^da casa|: da casa/i.test(qt)) return;
+    const x = per.get(cosa);
+    if (x) { x.qts.push(qt); x.piatti.push(d.label); } else per.set(cosa, { k: 'd-' + d.id + '-' + i, cosa, qts: [qt], piatti: [d.label] });
+  });
+  return [...per.values()].map(x => {
+    let qt = x.qts[0];
+    if (x.qts.length > 1) {
+      const n = x.qts.map(q => parseInt(q, 10));
+      const prezzo = (x.qts.map(q => (q.match(/\(([^)]*)\)/) || [])[1]).find(Boolean) || '').replace(/ l’un[oa]$/, '');
+      // reti e cassette bastano per più piatti (limoni, cipolle): se ne prende il massimo, il resto si somma
+      const sfuso = /\brete\b|minicollo|cassa/i.test(x.cosa);
+      qt = !n.every(v => v > 0) ? x.qts.join(' + ')
+        : sfuso ? Math.max(...n) + ' (' + prezzo + '): basta per tutti i piatti'
+        : n.reduce((t, v) => t + v, 0) + ' in tutto' + (prezzo ? ' (' + prezzo + ' l’uno)' : '');
+    }
+    return { k: x.k, cosa: x.cosa, qt: qt + ' · ' + x.piatti.join(', ') };
+  });
 }
-
-// lista della spesa della squadra, piatto per piatto, con spunte condivise nella squadra
-function boxSpesa(piatti) {
-  const voci = piatti.flatMap(d => (SPESA[d.id] || []).map((v, i) => ({ k: 'd-' + d.id + '-' + i, v })));
-  const presi = voci.filter(x => vocePresa(x.k)).length;
-  const finita = () => { if (voci.every(x => vocePresa(x.k))) avvisoDoppi(piatti); };
-  return h('div', { class: 'box' }, h('h3', {}, 'La spesa della tua squadra'),
-    h('p', { class: 'small' }, `Tutto quello che serve ai piatti che avete scelto, dosi per 6 porzioni. ${presi} su ${voci.length} nel carrello: le spunte le vede tutta la squadra. Quando avete preso tutto, l’app vi ricorda di controllare i doppioni con la spesa comune.`),
-    piatti.map(d => [h('p', { class: 'squadra-piatto' }, d.label),
-      h('div', { class: 'spesa' }, (SPESA[d.id] || []).map(([cosa, qt], i) => { const k = 'd-' + d.id + '-' + i; return bottoneVoce(k, cosa, qt, finita); }))]).flat());
-}
-
-// fine spesa di squadra: vibrazione e avviso a schermo intero sui doppioni
-function avvisoDoppi(piatti) {
-  if (document.getElementById('doppi')) return;
-  const dop = piatti.flatMap(d => doppioni(SPESA[d.id] || []).map(([cosa]) => cosa));
-  const chiudi = () => document.getElementById('doppi')?.remove();
-  const el = h('div', { id: 'doppi', role: 'alertdialog', style: 'position:fixed;inset:0;z-index:47;background:#171C36;display:flex;overflow-y:auto;justify-content:center;padding:calc(24px + env(safe-area-inset-top,0px)) 20px calc(24px + env(safe-area-inset-bottom,0px))' },
-    h('div', { class: 'wrap reveal', style: 'text-align:center;gap:18px;margin:auto 0' },
-      h('div', { class: 'attenzione', 'aria-hidden': 'true' }, '!'),
-      h('h1', {}, 'Spesa ', h('em', {}, 'finita')),
-      h('p', { style: 'font-size:19px;line-height:1.5' }, 'Prima della cassa controllate di non aver comprato troppo o due volte la stessa cosa.'),
-      dop.length ? h('div', { class: 'box', style: 'text-align:left' }, h('h3', {}, 'Ci sono anche nella spesa comune'),
-        h('div', { class: 'list' }, [...new Set(dop)].map(x => h('div', { class: 'item', style: 'display:block' }, x))),
-        h('p', { class: 'small' }, 'Se nel carrello comune ce n’è già abbastanza, lasciate sullo scaffale la vostra.')) : null,
-      h('button', { class: 'btn big', onclick: chiudi }, 'Ok, controllato')));
-  document.body.append(el);
-  try { navigator.vibrate && navigator.vibrate([400, 150, 400, 150, 600]); } catch {}
+function boxLista() {
+  const dp = vociPiatti();
+  const gruppi = COMUNE.map((g, gi) => ({ titolo: g.gruppo, voci: g.voci.map(([cosa, qt, nota], i) => ({ k: 'c' + gi + '-' + i, cosa, qt: qt + (nota ? ' · ' + nota : '') })) }));
+  if (dp.length) gruppi.splice(2, 0, { titolo: 'Cena dei mondi (piatti scelti, dosi per 6)', voci: dp });
+  const tutte = gruppi.flatMap(g => g.voci);
+  const presi = tutte.filter(v => vocePresa(v.k)).length;
+  return h('details', { class: 'box ricetta', open: listaAperta !== false, ontoggle: e => { listaAperta = e.target.open; } },
+    h('summary', {}, h('h3', {}, 'Lista della spesa · 30 mattina'), h('strong', {}, presi + ' su ' + tutte.length + ' nel carrello'),
+      h('span', { class: 'small' }, 'Tutto in un elenco: spesa comune e piatti scelti per la cena dei mondi. Le spunte le vedono tutti in tempo reale: dividetevi i reparti.')),
+    gruppi.map(g => [h('p', { class: 'squadra-piatto' }, g.titolo),
+      h('div', { class: 'spesa' }, g.voci.map(v => bottoneVoce(v.k, v.cosa, v.qt)))]).flat());
 }
 
 // scelta del piatto per una portata della squadra: tre proposte, si può cambiare fino agli Oscar
@@ -181,8 +179,8 @@ function screenSquadra() {
   const out = [];
   if (!state.teams.length) {
     out.push(h('div', { class: 'box' }, h('h3', {}, 'Cena giro del mondo'), h('h2', {}, 'Squadre ancora da sorteggiare'),
-      h('p', { class: 'sub' }, 'Il sorteggio si fa alla Metro il 30 mattina, dopo la spesa comune. Appena estratte, qui vedrai la tua squadra, cosa cucinare e la lista della spesa.')));
-    out.push(boxComune());
+      h('p', { class: 'sub' }, 'Il sorteggio si fa alla Metro il 30 mattina. Appena estratte, qui vedrai la tua squadra e cosa cucinare; i piatti che scegliete entrano da soli nella lista della spesa qui sotto.')));
+    out.push(boxLista());
     return out;
   }
   const t = teamOf(state.teams, me);
@@ -200,14 +198,13 @@ function screenSquadra() {
     const portate = PORTATE.filter(p => p.menu === t.menu);
     for (const p of portate) out.push(boxScelta(p));
     const piatti = portate.map(p => dishById(state.scelte[p.id])).filter(Boolean);
-    if (piatti.length) out.push(boxSpesa(piatti));
     for (const d of piatti) { const r = RICETTE[d.id]; if (!r) continue;
       out.push(h('details', { class: 'box ricetta' }, h('summary', {}, h('h3', {}, 'Ricetta · ' + r.portata + ' · ' + d.country), h('strong', {}, d.label), h('span', { class: 'small' }, 'Per 8 · ' + r.tempo)),
         h('ol', { class: 'passi' }, r.passi.map(x => h('li', {}, iconaPasso(x), h('span', {}, x)))))); }
   } else if (me) {
     out.push(h('div', { class: 'box' }, h('p', { class: 'sub' }, 'Non sei in nessuna squadra: chiedi all’organizzatore di rifare il sorteggio.')));
   }
-  out.push(boxComune());
+  out.push(boxLista());
   return out;
 }
 
