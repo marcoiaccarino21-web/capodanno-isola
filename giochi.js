@@ -265,7 +265,7 @@ export const CARTE = [
   ['Genova', ['Liguria', 'porto', 'pesto', 'mare', 'Lanterna']], ['Valenza', ['oro', 'gioielli', 'orafi', 'Alessandria', 'Piemonte']],
   ['Postumi', ['bere', 'testa', 'mattina', 'dopo', 'sbornia']], ['Pigiama', ['dormire', 'letto', 'notte', 'vestito', 'comodo']],
   ['Russare', ['dormire', 'rumore', 'naso', 'notte', 'letto']], ['Barbecue', ['griglia', 'carne', 'brace', 'fuoco', 'estate']],
-  ['Beer pong', ['birra', 'pallina', 'bicchieri', 'tavolo', 'lanciare']], ['Oscar', ['premio', 'statuetta', 'cinema', 'attore', 'Hollywood']]
+  ['Oscar', ['premio', 'statuetta', 'cinema', 'attore', 'Hollywood']]
 ];
 export function nuovoTaboo(players, by, opz = {}, rnd = Math.random) {
   const m = shuffle(players, rnd); const met = Math.ceil(m.length / 2);
