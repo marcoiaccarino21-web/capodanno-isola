@@ -1169,7 +1169,8 @@ const NOMI_TAB = { squadra: 'Cena dei mondi', giallo: 'Giallo', oscar: 'Oscar', 
 // icone a tratto della barra in basso, stesso inchiostro dei disegni (svg fissi, niente dati utente)
 const ICONE_TAB = {
   squadra: '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5 C8.5 7 8.5 17 12 20.5 M12 3.5 C15.5 7 15.5 17 12 20.5 M3.8 9.5 L20.2 9.5 M3.8 14.5 L20.2 14.5"/>',
-  giallo: '<circle cx="10" cy="10" r="6"/><path d="M14.5 14.5 L20 20" stroke-width="3"/>',
+  // sagoma del cadavere col gesso, come nei film: braccia in su, gambe aperte, un po' storta
+  giallo: '<g transform="rotate(-78 12 12)" stroke-width="1.7"><circle cx="12" cy="3.9" r="2.3"/><path d="M10.6 6.8 L6.2 4.4 L5.3 5.9 L9.6 9.2 L9.3 13.6 L6.4 20.2 L8 21 L11.5 15.4 L12.5 15.4 L15.2 18.6 L13.6 21.2 L15.2 21.8 L17.2 18.6 L14.7 13.6 L14.4 9.2 L18.9 7.6 L18.4 6 L13.4 6.8 Z"/></g>',
   oscar: '<path d="M3.5 7 L20.5 7 L20.5 18 L3.5 18 Z"/><path d="M3.5 7 L12 13 L20.5 7"/><circle cx="12" cy="13" r="2.2" fill="currentColor"/>',
   giochi: '<path d="M6 4.5 L14 4.5 L14 19.5 L6 19.5 Z" transform="rotate(-10 10 12)"/><path d="M10 5 L18 5 L18 20 L10 20 Z" fill="var(--paper)"/><path d="M14 10.5 C12.5 9 11.6 11 14 13.6 C16.4 11 15.5 9 14 10.5 Z" fill="currentColor" stroke-width="1"/>',
   regia: '<circle cx="12" cy="12" r="3"/><path d="M12 3 L12 6 M12 18 L12 21 M3 12 L6 12 M18 12 L21 12 M5.6 5.6 L7.8 7.8 M16.2 16.2 L18.4 18.4 M5.6 18.4 L7.8 16.2 M16.2 7.8 L18.4 5.6"/>'
