@@ -1,9 +1,8 @@
 // Bandierine nello stile dei disegni dell'app: colori pieni della palette, contorno a inchiostro,
-// ombra portata beige in basso a destra, telo appena mosso, senza asta.
+// telo appena mosso, senza asta né ombra.
 const INK = '#1E2B5E';
 // colori un po' spenti, come stampati su carta
 const C = { rosso: '#A3262F', giallo: '#D9A441', blu: '#1E2B5E', bianco: '#FBF7EF', zafferano: '#D9863A', verde: '#2F6B45', navy: '#1E2B5E', gblu: '#2E4F9A' };
-const OMBRA = '#E0D3BC';
 
 // bordo superiore e inferiore del telo (stesse curve, sfasate in basso): x da 5 a 37
 const TOP = [[2, 8], [12, 5.5], [26, 10.5], [37, 7.5]];
@@ -46,9 +45,8 @@ let k = 0;
 export function bandiera(paese) {
   const f = DISEGNO[paese]; if (!f) return '';
   const id = 'bd' + (k++);
-  return `<svg class="bandiera" viewBox="1.2 4.6 39 31.4" role="img" aria-label="Bandiera ${paese}" xmlns="http://www.w3.org/2000/svg">` +
+  return `<svg class="bandiera" viewBox="1.2 4.6 36.6 29.8" role="img" aria-label="Bandiera ${paese}" xmlns="http://www.w3.org/2000/svg">` +
     `<defs><clipPath id="${id}c"><path d="${telo}"/></clipPath></defs>` +
-    `<path d="${telo}" transform="translate(2.2 2)" fill="${OMBRA}"/>` +
     `<path d="${telo}" fill="${C.bianco}"/>` +
     `<g clip-path="url(#${id}c)">${f()}</g>` +
     `<path d="${telo}" fill="none" stroke="${INK}" stroke-width="1.5" stroke-linejoin="round"/>` +
