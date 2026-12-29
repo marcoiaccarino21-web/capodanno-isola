@@ -18,7 +18,9 @@ function calice(x, y, rot, pieno = true, id = 'c', sc = 1) {
   const coppa = 'M-22 0 C-24 26 -14 44 0 46 C14 44 24 26 22 0 Z';
   const vino = 'M-23 18 C-20 34 -12 44 0 45 C12 44 20 34 23 18 C10 22 -10 14 -23 18 Z';
   return `<g transform="translate(${x} ${y}) rotate(${rot}) scale(${sc})">` + (pieno ? scarabocchio(id, vino) : '') +
-    `<path d="${coppa}"/><path d="M0 46 L0 84"/><path d="M-16 88 C-8 83 8 83 16 88"/></g>`;
+    `<path d="${coppa}"/><path d="M0 46 L0 80 C0 82 -4 83 -8 83.4 M0 80 C0 82 4 83 8 83.4"/>` +
+    // piede a disco con lo spessore
+    `<path d="M-17 86 C-17 83.4 -9 82.4 0 82.4 C9 82.4 17 83.4 17 86 C17 88.8 9 90 0 90 C-9 90 -17 88.8 -17 86 Z" fill="${CARTA}"/></g>`;
 }
 
 // calice «vero»: coppa a tulipano con bocca ellittica, vino con la superficie sempre orizzontale
