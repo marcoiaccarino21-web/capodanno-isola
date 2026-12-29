@@ -151,13 +151,13 @@ const PASSI = [
   [/padell|piastra/i, '<ellipse cx="10" cy="13.5" rx="7" ry="4.2"/><path d="M16.6 12.2 L22.4 9.4"/><path d="M6.5 12.6 C8 11.6 11 11.4 13 12" stroke-width="1"/>'],
   [/forn/i, '<rect x="3" y="4" width="18" height="16.5" rx="1.4"/><rect x="6" y="10" width="12" height="7.6" rx=".8"/><path d="M6.5 6.8 L6.6 6.8 M9.5 6.8 L9.6 6.8 M14 6.8 L18 6.8"/>'],
   [/pentol|riso:|bagnomaria|brodo/i, '<path d="M4.5 10 L19.5 10 L18.8 19 C18.7 20 18 20.5 17 20.5 L7 20.5 C6 20.5 5.3 20 5.2 19 Z"/><path d="M2.4 11.4 L4.6 11.4 M19.4 11.4 L21.6 11.4 M5.2 10 C7.5 6.6 16.5 6.6 18.8 10 M12 6 L12 7.4"/>'],
-  [/tagli|trit|affett|sbuccia|separa|grattugi/i, '<path d="M5 19 L15.5 8.5 C17.5 6.5 20 5.5 21 6.5 C20.5 8.5 18 11 16 13 L9 20 Z"/><path d="M5 19 L2.5 21.5" stroke-width="2.4"/>'],
+  [/tagli|trit|affett|sbuccia|separa|grattugi/i, '<path d="M6.4 17.6 L16.4 7.6 C18.4 5.6 20.8 4.6 21.8 5.6 C21.3 7.6 18.8 10.1 16.8 12.1 L10.4 18.6 Z"/><path d="M6.4 17.6 L2.4 21.6" stroke-width="2.6"/>'],
   [/servi|tavola|rovescia|farcisci/i, '<ellipse cx="12" cy="14" rx="9.5" ry="4.2"/><ellipse cx="12" cy="13.6" rx="5.4" ry="2.1" stroke-width="1"/>']
 ];
-const CUCCHIAIO = '<ellipse cx="7" cy="7" rx="2.6" ry="4.4" transform="rotate(-45 7 7)" fill="currentColor" fill-opacity=".18"/><path d="M10.2 10.2 L21 21" stroke-width="2.2"/>';
 function iconaPasso(testo) {
-  const t = (PASSI.find(([re]) => re.test(testo)) || [0, CUCCHIAIO])[1];
-  const sp = document.createElement('span'); sp.className = 'icona-passo';
+  const t = (PASSI.find(([re]) => re.test(testo)) || [0, ''])[1];
+  const sp = document.createElement('span'); sp.className = 'icona-passo'; // senza parole adatte resta vuoto
+  if (!t) return sp;
   sp.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${t}</svg>`;
   return sp;
 }
