@@ -99,8 +99,8 @@ async function spunta(k, v) {
 const vocePresa = k => !!state.spesa[k];
 function bottoneVoce(k, cosa, qt, onPresa) {
   const preso = vocePresa(k);
-  return h('button', { class: 'nominee', 'aria-pressed': preso ? 'true' : 'false', onclick: () => { spunta(k, !preso); if (!preso && onPresa) onPresa(); } },
-    h('span', {}, (preso ? '✓ ' : '') + cosa), h('small', {}, qt));
+  return h('button', { class: 'nominee', 'data-k': 'v' + k, 'aria-pressed': preso ? 'true' : 'false', onclick: () => { spunta(k, !preso); if (!preso && onPresa) onPresa(); } },
+    h('span', {}, cosa), h('small', {}, qt));
 }
 
 // spesa comune alla Metro, prima del sorteggio: aperta finché non ci sono le squadre
@@ -144,6 +144,23 @@ function avvisoDoppi(piatti) {
 }
 
 // scelta del piatto per una portata della squadra: tre proposte, si può cambiare fino agli Oscar
+// disegnino a tratto per ogni passaggio di ricetta, scelto dalle parole del passaggio (svg fissi del repo)
+const PASSI = [
+  [/sbatti|monta |frust/i, '<path d="M12 14 L12 22"/><path d="M12 14 C6 10 7 2 12 2 C17 2 18 10 12 14 M12 14 C9.5 10 9.6 3 12 2 C14.4 3 14.5 10 12 14"/>'],
+  [/frigo/i, '<rect x="6" y="2.5" width="12" height="19" rx="1.6"/><path d="M6 9.5 L18 9.5 M8.6 5 L8.6 7.4 M8.6 12 L8.6 15.4"/>'],
+  [/padell|piastra/i, '<ellipse cx="10" cy="13.5" rx="7" ry="4.2"/><path d="M16.6 12.2 L22.4 9.4"/><path d="M6.5 12.6 C8 11.6 11 11.4 13 12" stroke-width="1"/>'],
+  [/forn/i, '<rect x="3" y="4" width="18" height="16.5" rx="1.4"/><rect x="6" y="10" width="12" height="7.6" rx=".8"/><path d="M6.5 6.8 L6.6 6.8 M9.5 6.8 L9.6 6.8 M14 6.8 L18 6.8"/>'],
+  [/pentol|riso:|bagnomaria|brodo/i, '<path d="M4.5 10 L19.5 10 L18.8 19 C18.7 20 18 20.5 17 20.5 L7 20.5 C6 20.5 5.3 20 5.2 19 Z"/><path d="M2.4 11.4 L4.6 11.4 M19.4 11.4 L21.6 11.4 M5.2 10 C7.5 6.6 16.5 6.6 18.8 10 M12 6 L12 7.4"/>'],
+  [/tagli|trit|affett|sbuccia|separa|grattugi/i, '<path d="M5 19 L15.5 8.5 C17.5 6.5 20 5.5 21 6.5 C20.5 8.5 18 11 16 13 L9 20 Z"/><path d="M5 19 L2.5 21.5" stroke-width="2.4"/>'],
+  [/servi|tavola|rovescia|farcisci/i, '<ellipse cx="12" cy="14" rx="9.5" ry="4.2"/><ellipse cx="12" cy="13.6" rx="5.4" ry="2.1" stroke-width="1"/>']
+];
+const CUCCHIAIO = '<ellipse cx="7" cy="7" rx="2.6" ry="4.4" transform="rotate(-45 7 7)" fill="currentColor" fill-opacity=".18"/><path d="M10.2 10.2 L21 21" stroke-width="2.2"/>';
+function iconaPasso(testo) {
+  const t = (PASSI.find(([re]) => re.test(testo)) || [0, CUCCHIAIO])[1];
+  const sp = document.createElement('span'); sp.className = 'icona-passo';
+  sp.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${t}</svg>`;
+  return sp;
+}
 function boxScelta(p) {
   const scelto = dishById(state.scelte[p.id]);
   const opzioni = DISHES.filter(d => d.slot === p.id);
@@ -154,7 +171,7 @@ function boxScelta(p) {
     state.votingOpen ? null : h('button', { class: 'btn ghost', onclick: () => { scegliendo = p.id; render(); } }, 'Cambia piatto'));
   return h('div', { class: 'box gold' }, h('h3', {}, p.label + ' · ' + p.country), h('h2', {}, 'Scegliete il piatto'),
     h('p', { class: 'sub' }, 'Decidete insieme: la scelta vale per tutta la squadra e la vedono tutti i compagni.'),
-    h('div', { class: 'opzioni' }, opzioni.map(d => h('button', { class: 'nominee', 'aria-pressed': scelto && scelto.id === d.id ? 'true' : 'false', onclick: () => { scegliendo = null; scegli(p.id, d.id); } },
+    h('div', { class: 'opzioni' }, opzioni.map(d => h('button', { class: 'nominee', 'data-k': 's' + p.id + ':' + d.id, 'aria-pressed': scelto && scelto.id === d.id ? 'true' : 'false', onclick: () => { scegliendo = null; scegli(p.id, d.id); } },
       h('b', {}, d.label), h('small', {}, d.desc + (d.forno && !/forno/i.test(d.desc) ? ' Usa il forno.' : ''))))),
     scelto ? h('button', { class: 'btn ghost', onclick: () => { scegliendo = null; render(); } }, 'Tieni ' + scelto.label) : null);
 }
@@ -186,7 +203,7 @@ function screenSquadra() {
     if (piatti.length) out.push(boxSpesa(piatti));
     for (const d of piatti) { const r = RICETTE[d.id]; if (!r) continue;
       out.push(h('details', { class: 'box ricetta' }, h('summary', {}, h('h3', {}, 'Ricetta · ' + r.portata + ' · ' + d.country), h('strong', {}, d.label), h('span', { class: 'small' }, 'Per 8 · ' + r.tempo)),
-        h('ol', {}, r.passi.map(x => h('li', {}, x))))); }
+        h('ol', { class: 'passi' }, r.passi.map(x => h('li', {}, iconaPasso(x), h('span', {}, x)))))); }
   } else if (me) {
     out.push(h('div', { class: 'box' }, h('p', { class: 'sub' }, 'Non sei in nessuna squadra: chiedi all’organizzatore di rifare il sorteggio.')));
   }
@@ -1177,6 +1194,19 @@ const ICONE_TAB = {
 };
 const iconaTab = id => { const sp = document.createElement('span'); sp.className = 'icona';
   sp.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONE_TAB[id] || ''}</svg>`; return sp; };
+// spunta a penna sulle voci scelte: si disegna da sola solo la prima volta che compare, poi resta ferma
+const spunteViste = new Set();
+function spunteAPenna(root) {
+  const ora = new Set();
+  for (const el of root.querySelectorAll('button.nominee[data-k][aria-pressed="true"]')) {
+    const k = el.dataset.k; ora.add(k);
+    const sp = document.createElement('span'); sp.className = 'spunta' + (spunteViste.has(k) ? '' : ' nuova');
+    sp.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 13 C5.5 14.5 7.5 16.5 9 19 C12 12.5 15.5 8 21 4.5" pathLength="1"/></svg>';
+    const dove = el.closest('.spesa') && el.querySelector('span');
+    dove ? dove.prepend(sp) : el.append(sp);
+  }
+  spunteViste.clear(); ora.forEach(k => spunteViste.add(k));
+}
 // etichette in macchina da scrivere: ogni pezzo tra i «·» resta intero, così non vanno a capo a metà
 function etichetteIntere(root) {
   for (const el of root.querySelectorAll('h3')) {
@@ -1213,9 +1243,9 @@ function render() {
   if (admin) tabs.push(['regia', 'Regia']);
   ordineTab = tabs.map(t => t[0]);
   nav.style.setProperty('--n', tabs.length);
-  nav.replaceChildren(...tabs.map(([id, label]) => h('button', { 'aria-current': tab === id ? 'page' : null, onclick: () => go(me || id === 'regia' ? id : 'chi') }, iconaTab(id), h('span', {}, label))),
+  nav.replaceChildren(...tabs.map(([id, label]) => h('button', { 'aria-current': tab === id ? 'page' : null, onclick: () => { const da = ordineTab.indexOf(tab), a = ordineTab.indexOf(id); go(me || id === 'regia' ? id : 'chi'); if (me && da >= 0 && a >= 0 && da !== a) animaEntrata(a - da); } }, iconaTab(id), h('span', {}, label))),
     tabs.length > 1 ? h('div', { class: 'puntini', 'aria-hidden': 'true' }, tabs.map(([id]) => h('i', { class: tab === id ? 'on' : null }))) : null);
-  etichetteIntere(app);
+  etichetteIntere(app); spunteAPenna(app);
   nav.hidden = !configured || (loaded && chiusa());
   avanzaGioco();
   showCall();
@@ -1247,11 +1277,14 @@ addEventListener('touchend', e => {
   if (getSelection && String(getSelection()).length) return;
   const i = ordineTab.indexOf(tab); if (i < 0) return;
   const j = i + (dx < 0 ? 1 : -1); if (j < 0 || j >= ordineTab.length) return;
-  go(ordineTab[j]);
+  go(ordineTab[j]); animaEntrata(dx < 0 ? 1 : -1);
+}, { passive: true });
+// la scheda nuova entra dal lato verso cui ci si sposta (dir > 0: da destra)
+function animaEntrata(dir) {
   const app = document.getElementById('app');
   app.classList.remove('entra-dx', 'entra-sx'); void app.offsetWidth;
-  app.classList.add(dx < 0 ? 'entra-dx' : 'entra-sx');
-}, { passive: true });
+  app.classList.add(dir > 0 ? 'entra-dx' : 'entra-sx');
+}
 addEventListener('touchcancel', () => { tocco = null; }, { passive: true });
 
 // orologio della villa: parte col «Via!» alle 19:20 e va a metà velocità (1 minuto della villa = 2 minuti veri)
