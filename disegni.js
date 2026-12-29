@@ -45,9 +45,14 @@ function bicchiere(id, x, y, rot, sc, livello) {
     `<path d="M-15 80.6 C-15 82.6 -8 83.6 0 83.6 C8 83.6 15 82.6 15 80.6" stroke-width="1.3"/></g>`;
 }
 
+// ombra portata del calice: la stessa sagoma spostata in basso a destra
+const ombraBicchiere = (x, y, rot, sc, dx = 5, dy = 4) =>
+  `<g transform="translate(${dx} ${dy}) translate(${x} ${y}) rotate(${rot}) scale(${sc})" fill="${OMBRA}" stroke="none">` +
+  `<path d="M-20 0 C-22 20 -14 39 0 41 C14 39 22 20 20 0 Z"/><path d="M-2 40 L2 40 L1.6 76 C5 78.4 10 79.2 15 80.6 L15 81.8 C15 84 8 85 0 85 C-8 85 -15 84 -15 81.8 L-15 80.6 C-10 79.2 -5 78.4 -1.6 76 Z"/></g>`;
+
 const brindisi = svg('m1', 320, 132,
   // due calici che si toccano sul bordo: il vino resta in piano, il vetro si inclina
-  bicchiere('cb1', 137, 34, 15, 1, 55) + bicchiere('cb2', 183, 34, -15, 1, 55) +
+  ombraBicchiere(137, 34, 15, 1) + ombraBicchiere(183, 34, -15, 1) + bicchiere('cb1', 137, 34, 15, 1, 55) + bicchiere('cb2', 183, 34, -15, 1, 55) +
   // tintinnio
   '<path d="M152 17 L148 9 M160 14 L160 4 M168 17 L172 9" stroke-width="2"/>' +
   stella(70, 40, 11) + stella(256, 34, 9) + stella(36, 96, 6) + scintilla(278, 92, 13) + scintilla(66, 112, 8),
@@ -55,6 +60,7 @@ const brindisi = svg('m1', 320, 132,
 
 const bottiglia = svg('m3', 320, 150,
   // bottiglia di vetro scuro inclinata: spalla, collo con capsula, etichetta; il vino scende nel calice
+  `<path transform="translate(40 55) rotate(14) scale(.7)" d="M4 -19 L94 -19 C110 -19 116 -7 132 -6.5 L160 -6.5 L160 6.5 L132 6.5 C116 7 110 19 94 19 L4 19 C1 19 0 16 0 12 L0 -12 C0 -16 1 -19 4 -19 Z M160 -8.5 L165 -8.5 L165 8.5 L160 8.5 Z" fill="${OMBRA}" stroke="none"/>` +
   `<g transform="translate(34 50) rotate(14) scale(.7)">` +
   `<path d="M4 -19 L94 -19 C110 -19 116 -7 132 -6.5 L160 -6.5 L160 6.5 L132 6.5 C116 7 110 19 94 19 L4 19 C1 19 0 16 0 12 L0 -12 C0 -16 1 -19 4 -19 Z" fill="${INK}"/>` +
   // riflesso lungo il vetro in alto (luce da sinistra in alto)
@@ -70,7 +76,7 @@ const bottiglia = svg('m3', 320, 150,
   `<path d="M38 4 L62 4 M42 9 L58 9" stroke="${INK}" stroke-width="1.6"/></g>` +
   // filo di vino: esce dalla bocca e cade dritto nel calice
   `<path d="M148.6 78.4 C160 78.6 168 86 170.5 107" stroke="${VINO}" stroke-width="3.4"/>` +
-  bicchiere('cg1', 174, 96, 0, .6, 107) +
+  ombraBicchiere(174, 96, 0, .6, 4, 3) + bicchiere('cg1', 174, 96, 0, .6, 107) +
   // piccola onda dove il filo tocca il vino
   `<path d="M166.5 108.8 C168.5 107.4 172.5 107.4 174.5 108.8" stroke="${CARTA}" stroke-width="1.2"/>` +
   // ombra del calice verso destra (luce da sinistra)
