@@ -42,19 +42,25 @@ if (configured) {
     state = { people: v.people || [], teams: v.teams || [], sesso: v.sesso || {}, votingOpen: !!v.votingOpen, opened: !!v.opened, revealed: v.revealed || [], nominated: v.nominated || [], revealedAt: v.revealedAt || {}, presenter: v.presenter || null, presenterMode: v.presenterMode || 'staffetta', giallo: { ...NO_GIALLO, ...(v.giallo || {}) }, tavola: v.tavola || null, gioco: v.gioco || null, assassino: v.assassino || null, torneo: v.torneo || {}, scelte: v.scelte || {}, spesa: v.spesa || {}, presenze: v.presenze || {} };
     loaded = true;
     if (me && !state.people.includes(me)) { me = null; save('me', null); if (tab !== 'regia') tab = 'chi'; }
-    render();
+    ridisegna();
   }, e => { error = 'Non riesco a leggere i dati: controlla le regole di Firestore. (' + e.code + ')'; render(); });
   onSnapshot(collection(db, 'ballots'), snap => {
     ballots = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-    render();
+    ridisegna();
   }, () => {});
   onSnapshot(collection(db, 'accuse'), snap => {
     accuse = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-    render();
+    ridisegna();
   }, () => {});
 }
 async function patch(p) {
   try { await setDoc(stateRef, p, { merge: true }); error = ''; }
+  catch (e) { error = 'Salvataggio non riuscito (' + e.code + '). Controlla la connessione e riprova.'; render(); }
+}
+
+// giallo: si scrive solo quello che cambia. Così un telefono rimasto senza rete non riporta indietro il giro quando si ricollega
+async function patchGiallo(campi) {
+  try { await updateDoc(stateRef, Object.fromEntries(Object.entries(campi).map(([k, v]) => ['giallo.' + k, v]))); error = ''; }
   catch (e) { error = 'Salvataggio non riuscito (' + e.code + '). Controlla la connessione e riprova.'; render(); }
 }
 
@@ -130,7 +136,7 @@ function vociPiatti() {
 }
 function boxLista() {
   const dp = vociPiatti();
-  const gruppi = COMUNE.map((g, gi) => ({ titolo: g.gruppo, voci: g.voci.map(([cosa, qt, nota], i) => ({ k: 'c' + gi + '-' + i, cosa, qt: qt + (nota ? ' · ' + nota : '') })) }));
+  const gruppi = COMUNE.map(g => ({ titolo: g.gruppo, voci: g.voci.map(([cosa, qt, nota, id]) => ({ k: id, cosa, qt: qt + (nota ? ' · ' + nota : '') })) }));
   if (dp.length) gruppi.splice(2, 0, { titolo: 'Cena dei mondi (piatti scelti, dosi per 6)', voci: dp });
   const tutte = gruppi.flatMap(g => g.voci);
   const presi = tutte.filter(v => vocePresa(v.k)).length;
@@ -199,7 +205,7 @@ function screenSquadra() {
     for (const p of portate) out.push(boxScelta(p));
     const piatti = portate.map(p => dishById(state.scelte[p.id])).filter(Boolean);
     for (const d of piatti) { const r = RICETTE[d.id]; if (!r) continue;
-      out.push(h('details', { class: 'box ricetta' }, h('summary', {}, h('h3', {}, 'Ricetta · ' + r.portata + ' · ' + d.country), h('strong', {}, d.label), h('span', { class: 'small' }, 'Per 8 · ' + r.tempo)),
+      out.push(h('details', { class: 'box ricetta' }, h('summary', {}, h('h3', {}, 'Ricetta · ' + r.portata + ' · ' + d.country), h('strong', {}, d.label), h('span', { class: 'small' }, 'Dosi per 6 · ' + r.tempo)),
         h('ol', { class: 'passi' }, r.passi.map(x => h('li', {}, iconaPasso(x), h('span', {}, x)))))); }
   } else if (me) {
     out.push(h('div', { class: 'box' }, h('p', { class: 'sub' }, 'Non sei in nessuna squadra: chiedi all’organizzatore di rifare il sorteggio.')));
@@ -218,7 +224,7 @@ function screenOscar() {
   if (myBallot()) return [h('div', { class: 'box reveal' }, h('h3', {}, 'Scheda nell’urna'), h('h2', {}, 'Hai votato'),
     h('p', { class: 'sub' }, `Hanno votato ${ballots.length} su ${state.people.length}. Le buste si aprono tutti insieme.`))];
   if (!flow) return [h('div', { class: 'box' }, h('h3', {}, 'Urne aperte'), h('h2', {}, 'Tocca a te, ' + me),
-    h('p', { class: 'sub' }, `${cats.length} categorie, voto segreto. Non puoi votare te stesso né la tua squadra, e dopo aver imbucato non si cambia.`),
+    h('p', { class: 'sub' }, `${cats.length} categorie, voto segreto. Non puoi votare te stesso, ma il piatto della tua squadra sì. Dopo aver imbucato non si cambia.`),
     h('button', { class: 'btn big', onclick: () => { flow = { i: 0, votes: {} }; render(); } }, 'Inizia a votare'))];
   if (flow.i < cats.length) {
     const c = cats[flow.i]; const pick = flow.votes[c.id];
@@ -413,7 +419,7 @@ function screenGiallo() {
     if (!morto) { const bo = boxOutfit(c.id, x.sesso); if (bo) out.push(bo); }
     if (g.call && g.call.to === me && !g.allarme && g.round === 0) out.push(h('div', { class: 'box gold' }, h('h3', {}, 'Nello studio'),
       h('p', {}, 'Quando trovi il maestro, premi qui e grida: «Il maestro è morto!»'),
-      h('button', { class: 'btn big', onclick: () => patch({ giallo: { ...state.giallo, allarme: { at: Date.now() } } }) }, 'Allarme!')));
+      h('button', { class: 'btn big', onclick: () => patchGiallo({ allarme: { at: Date.now() } }) }, 'Allarme!')));
     if (!morto) out.push(h('div', { class: 'box' }, h('p', { class: 'sub' }, 'Goditi l’aperitivo nei panni del tuo personaggio. Il resto arriva sul telefono durante la serata.')));
     if (mosseAttive(g) && GIALLO.mosse[c.id]) out.push(boxMosse(c.id));
     else if (!morto && g.round === 0 && !g.via) out.push(h('div', { class: 'box gold' }, h('h3', {}, 'L’ora che conta'),
@@ -558,7 +564,7 @@ function boxSoluzione() {
 function screenRegia() {
   if (!admin) {
     const pin = h('input', { type: 'password', id: 'pin', inputmode: 'numeric', placeholder: 'Codice regia', autocomplete: 'off' });
-    const tryPin = () => { if (pin.value === ADMIN_PIN) { admin = true; save('admin', '1'); render(); } else { pin.value = ''; error = 'Codice sbagliato.'; render(); } };
+    const tryPin = () => { if (pin.value === ADMIN_PIN) { admin = true; save('admin', '1'); error = ''; render(); } else { pin.value = ''; error = 'Codice sbagliato.'; render(); } };
     pin.addEventListener('keydown', e => { if (e.key === 'Enter') tryPin(); });
     return [h('div', { class: 'box' }, h('h3', {}, 'Regia'), h('h2', {}, 'Solo per l’organizzatore'),
       h('div', { class: 'row' }, pin, h('button', { class: 'btn', onclick: tryPin }, 'Entra')))];
@@ -573,7 +579,7 @@ function screenRegia() {
   // partecipanti
   const inp = h('input', { type: 'text', id: 'nuovo', placeholder: 'Nome (es. Giulia)', maxlength: '30', autocomplete: 'off' });
   const add = async () => { const n = inp.value.trim(); if (!n || state.people.some(p => slug(p) === slug(n))) { inp.value = ''; return; }
-    await patch({ people: [...state.people, n] }); document.getElementById('nuovo')?.focus(); };
+    inp.value = ''; await patch({ people: [...state.people, n] }); document.getElementById('nuovo')?.focus(); };
   inp.addEventListener('keydown', e => { if (e.key === 'Enter') add(); });
   const locked = state.teams.length > 0;
   out.push(h('div', { class: 'box' }, h('h3', {}, 'Partecipanti · ' + state.people.length),
@@ -597,28 +603,28 @@ function screenRegia() {
   // giallo
   const g = state.giallo;
   const gBtns = [];
-  if (confirm === 'gassign') gBtns.push(h('button', { class: 'btn', onclick: () => { confirm = null; patch({ giallo: { ...g, narrator: me, assign: assignCharacters(state.people, GIALLO.order, me) } }); } }, g.assign.length ? 'Sì, riassegna' : 'Sì, assegna'),
+  if (confirm === 'gassign') gBtns.push(h('button', { class: 'btn', onclick: () => { confirm = null; patchGiallo({ narrator: me, assign: assignCharacters(state.people, GIALLO.order, me) }); } }, g.assign.length ? 'Sì, riassegna' : 'Sì, assegna'),
     h('button', { class: 'btn ghost', onclick: () => { confirm = null; render(); } }, 'Annulla'));
   else if (g.round === 0) gBtns.push(h('button', { class: 'btn', disabled: state.people.length < 3 || !me, onclick: () => { confirm = 'gassign'; render(); } }, g.assign.length ? 'Riassegna i personaggi' : 'Assegna i personaggi'));
   const callee = GIALLO.callOrder.map(id => g.assign.find(a => a.c === id)).find(Boolean);
-  if (g.assign.length && g.round === 0 && callee) gBtns.push(h('button', { class: g.call ? 'btn ghost' : 'btn', onclick: () => patch({ giallo: { ...g, call: { to: callee.p, at: Date.now() } } }) },
+  if (g.assign.length && g.round === 0 && callee) gBtns.push(h('button', { class: g.call ? 'btn ghost' : 'btn', onclick: () => patchGiallo({ call: { to: callee.p, at: Date.now() } }) },
     g.call ? 'Rimanda l’avviso a ' + callee.p : 'Manda ' + callee.p + ' nello studio'));
-  if (g.call && g.round === 0 && !g.allarme) gBtns.push(h('button', { class: 'btn ghost', onclick: () => patch({ giallo: { ...g, allarme: { at: Date.now() } } }) }, 'Dai tu l’allarme a tutti'));
+  if (g.call && g.round === 0 && !g.allarme) gBtns.push(h('button', { class: 'btn ghost', onclick: () => patchGiallo({ allarme: { at: Date.now() } }) }, 'Dai tu l’allarme a tutti'));
   // durante l'aperitivo: il colpevole va a svuotare davvero la boccetta del medico
   const killer = g.assign.find(a => a.c === GIALLO.culprit);
-  if (killer && g.round === 0 && !g.call) gBtns.push(h('button', { class: g.task ? 'btn ghost' : 'btn', onclick: () => patch({ giallo: { ...g, task: { to: killer.p, at: Date.now() } } }) },
+  if (killer && g.round === 0 && !g.call) gBtns.push(h('button', { class: g.task ? 'btn ghost' : 'btn', onclick: () => patchGiallo({ task: { to: killer.p, at: Date.now() } }) },
     g.task ? 'Rimanda la missione a ' + killer.p : 'Manda ' + killer.p + ' a svuotare la boccetta'));
   const ugiPronta = !killer || (g.task && g.task.done);
   if (g.assign.length && g.round === 0 && !g.allarme && !g.via && !ugiPronta && confirm !== 'gvia') gBtns.push(
     h('button', { class: 'btn', disabled: true }, g.task ? 'Via! · aspetta che ' + killer.p + ' prema «Fatto»' : 'Via! · prima manda ' + killer.p + ' a svuotare la boccetta'),
     h('button', { class: 'btn ghost', onclick: () => { confirm = 'gvia'; render(); } }, 'Via lo stesso'));
   else if (g.assign.length && g.round === 0 && !g.allarme) gBtns.push(confirm === 'gvia'
-    ? h('button', { class: 'btn', onclick: () => { confirm = null; patch({ giallo: { ...g, via: Date.now() } }); } }, g.via ? 'Sì, riparti dalle 19:20' : 'Sì, via!')
+    ? h('button', { class: 'btn', onclick: () => { confirm = null; patchGiallo({ via: Date.now() }); } }, g.via ? 'Sì, riparti dalle 19:20' : 'Sì, via!')
     : h('button', { class: g.via ? 'btn ghost' : 'btn', onclick: () => { confirm = 'gvia'; render(); } }, g.via ? 'Orologio della villa: ' + oraVilla(g) + ' · riparti da capo' : 'Via! Partono le mosse'));
-  if (g.assign.length && g.round < 3) gBtns.push(h('button', { class: g.round === 0 ? 'btn ghost' : 'btn', onclick: () => patch({ giallo: { ...g, round: g.round + 1 } }) }, 'Sblocca il giro ' + (g.round + 1)));
-  if (g.round === 3 && !g.accuse) gBtns.push(h('button', { class: 'btn', onclick: () => patch({ giallo: { ...g, accuse: true } }) }, 'Apri le accuse'));
+  if (g.assign.length && g.round < 3) gBtns.push(h('button', { class: g.round === 0 ? 'btn ghost' : 'btn', onclick: () => patchGiallo({ round: g.round + 1 }) }, 'Sblocca il giro ' + (g.round + 1)));
+  if (g.round === 3 && !g.accuse) gBtns.push(h('button', { class: 'btn', onclick: () => patchGiallo({ accuse: true }) }, 'Apri le accuse'));
   if (g.accuse && !g.solved) gBtns.push(confirm === 'gsolve'
-    ? h('button', { class: 'btn', onclick: () => { confirm = null; patch({ giallo: { ...g, solved: true } }); go('giallo'); } }, 'Sì, rivela la soluzione')
+    ? h('button', { class: 'btn', onclick: () => { confirm = null; patchGiallo({ solved: true }); go('giallo'); } }, 'Sì, rivela la soluzione')
     : h('button', { class: 'btn', disabled: !accuse.length, onclick: () => { confirm = 'gsolve'; render(); } }, 'Rivela la soluzione'));
   const accused = new Set(accuse.map(a => a.id));
   const mancanoG = g.assign.filter(a => !accused.has(slug(a.p))).map(a => a.p);
@@ -693,10 +699,16 @@ function segnaPunti(key, gioco, punti) {
   segnati[key] = JSON.stringify(punti);
   updateDoc(stateRef, { ['torneo.auto.' + key]: { gioco, punti } }).catch(() => { delete segnati[key]; });
 }
-var segnati = {};
+var segnati = {}, attesaChiusura = '', turnoChiusura = '';
+// lupus: la fase la chiudono più telefoni insieme, quindi si scrive solo l'esito e non i voti già arrivati per la fase dopo
+function chiudiLupus(g) {
+  const campi = { 'gioco.fase': g.fase, 'gioco.morti': g.morti, 'gioco.vince': g.vince, 'gioco.log': g.log };
+  for (const [gruppo, k] of [['notti', 'n' + g.turno], ['giorni', 'g' + g.turno]]) if (g[gruppo][k]?.esito) campi[`gioco.${gruppo}.${k}.esito`] = g[gruppo][k].esito;
+  updateDoc(stateRef, campi).catch(e => { chiuso = ''; error = 'Salvataggio non riuscito (' + e.code + '). Riprova.'; render(); });
+}
 function avanzaGioco() {
   const gg = state.giallo;
-  if (gg && gg.solved && accuse.length) segnaPunti('giallo', 'Giallo', puntiGiallo(accuse, (gg.assign.find(a => a.c === GIALLO.culprit) || {}).p, gg.narrator));
+  if (gg && gg.solved && accuse.length) segnaPunti('giallo', 'Giallo', puntiGiallo(accuse, GIALLO.culprit, (gg.assign.find(a => a.c === GIALLO.culprit) || {}).p, gg.narrator));
   if (state.assassino?.vince) segnaPunti('a' + state.assassino.id, 'Parola assassina', puntiAssassino(state.assassino));
   const g = state.gioco; if (!g) return;
   if (g.tipo === 'impostore' && g.fase === 'svelato') segnaPunti('i' + g.id, 'Impostore', puntiImpostore(g));
@@ -708,14 +720,20 @@ function avanzaGioco() {
   }
   const k = g.id + ':' + g.fase + ':' + (typeof g.turno === 'object' ? 0 : g.turno || 0);
   if (chiuso === k) return;
-  if (g.tipo === 'lupus' && g.fase === 'notte' && notteCompleta(g)) { chiuso = k; setGioco(risolviNotte(g)); }
-  else if (g.tipo === 'lupus' && g.fase === 'giorno' && giornoCompleto(g)) { chiuso = k; setGioco(risolviGiorno(g)); }
+  const completa = g.tipo === 'lupus' ? (g.fase === 'notte' ? notteCompleta(g) : g.fase === 'giorno' && giornoCompleto(g))
+    : g.tipo === 'impostore' && g.fase === 'voto' && g.players.every(p => (g.voti || {})[slugG(p)]);
+  if (!completa) return;
+  // chiude un telefono solo: il primo giocatore subito, gli altri a turno se il suo dorme. Se chiudessero tutti insieme, uno in ritardo riporterebbe indietro la partita
+  const posto = g.players.includes(me) ? g.players.indexOf(me) : g.players.length;
+  if (posto && turnoChiusura !== k) { if (attesaChiusura !== k) { attesaChiusura = k; setTimeout(() => { if (attesaChiusura === k) { turnoChiusura = k; avanzaGioco(); } }, posto * 800); } return; }
+  if (g.tipo === 'lupus' && g.fase === 'notte' && notteCompleta(g)) { chiuso = k; chiudiLupus(risolviNotte(g)); }
+  else if (g.tipo === 'lupus' && g.fase === 'giorno' && giornoCompleto(g)) { chiuso = k; chiudiLupus(risolviGiorno(g)); }
   else if (g.tipo === 'impostore' && g.fase === 'voto' && g.players.every(p => (g.voti || {})[slugG(p)])) { chiuso = k; setCampo('gioco.fase', 'svelato'); }
 }
 const nomiBtn = (lista, scelto, onpick, disabled) => h('div', { class: 'names' }, lista.map(p => h('button', { class: 'name', 'aria-pressed': scelto === p ? 'true' : 'false',
   style: scelto === p ? 'border-color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold)' : null, disabled: disabled || null, onclick: () => onpick(p) }, p)));
 const conferma = (id, label, azione, stile = 'btn ghost') => confirm === id
-  ? h('div', { class: 'row' }, h('button', { class: 'btn danger', onclick: () => { confirm = null; azione(); } }, 'Sì, ' + label.toLowerCase()), h('button', { class: 'btn ghost', onclick: () => { confirm = null; render(); } }, 'Annulla'))
+  ? h('div', { class: 'row' }, h('button', { class: 'btn danger', onclick: () => { confirm = null; azione(); } }, 'Sì, ' + (state.people.some(p => label.startsWith(p)) ? label : label.charAt(0).toLowerCase() + label.slice(1))), h('button', { class: 'btn ghost', onclick: () => { confirm = null; render(); } }, 'Annulla'))
   : h('button', { class: stile, onclick: () => { confirm = id; render(); } }, label);
 function cartaCoperta(titolo, contenuto) {
   return h('div', { class: 'envelope' + (cartaAperta ? ' current' : '') }, h('h3', {}, titolo),
@@ -977,7 +995,7 @@ function chiudiTurnoTaboo(g) {
   setGioco({ ...g, giro, sq: 1 - sq, fase, turno: null, vince: v, ultimo: { sq, ...g.turno } });
 }
 function screenTaboo(g) {
-  const out = []; const chi = spiega(g); const io = chi === me; const mia = g.squadre.findIndex(s => s.includes(me));
+  const out = []; const chi = spiega(g); const io = chi === me; const mia = Object.values(g.squadre).findIndex(s => s.includes(me));
   const nomeSq = i => 'Squadra ' + (i + 1);
   out.push(h('div', { class: 'box tally' }, h('h3', {}, 'Parole vietate · si vince a ' + g.obiettivo),
     ...[0, 1].map(i => h('div', {}, h('span', { class: i === mia ? 'mine' : null }, nomeSq(i) + ': ' + g.squadre[i].join(', ')), h('span', { class: 'count' }, String(g.punti[i])),
@@ -1044,7 +1062,7 @@ function boxInstalla() {
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   if (standalone || load('installa') || tab === 'regia') return null;
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  const istruzioni = ios ? 'In Safari tocca Condividi (il quadrato con la freccia in su), poi «Aggiungi alla schermata Home».'
+  const istruzioni = ios ? 'In Safari tocca Condividi (il quadrato con la freccia in su), poi «Aggiungi alla schermata Home». Aprila dall’icona e tocca di nuovo il tuo nome.'
     : 'Dal menu del browser (i tre puntini in alto) scegli «Installa app» o «Aggiungi a schermata Home».';
   return h('div', { class: 'striscia' },
     h('p', { class: 'small' }, h('strong', {}, 'Mettila sul telefono: '), 'si apre a schermo intero dall’icona, senza cercare il link.'),
@@ -1115,7 +1133,7 @@ function assegnaSeServe() {
   const g = state.giallo;
   if (assegnando || Date.now() < APERTURA || g.assign.length || !state.people.includes('Ih')) return;
   assegnando = true;
-  patch({ giallo: { ...g, narrator: 'Ih', assign: assignCharacters(state.people, GIALLO.order, 'Ih') } }).finally(() => { assegnando = false; });
+  patchGiallo({ narrator: 'Ih', assign: assignCharacters(state.people, GIALLO.order, 'Ih') }).finally(() => { assegnando = false; });
 }
 // registro di chi è entrato: chi ha scelto il nome, l'ultimo accesso e se ha visto il personaggio (una scrittura per apertura)
 let presenzaScritta = null;
@@ -1158,7 +1176,7 @@ function showRivela() {
       h('h1', {}, 'Sei ', h('em', {}, x.name)),
       h('p', { style: 'font-size:19px;line-height:1.5' }, x.role),
       OUTFIT[a.c] ? h('div', { class: 'box', style: 'text-align:left' }, h('h3', {}, 'Come vestirti la sera del 31'), h('p', {}, OUTFIT[a.c][x.sesso === 'F' ? 1 : 0]),
-        h('p', { class: 'small' }, 'Hai due settimane. Basta quello che hai già nell’armadio: niente da comprare.')) : null,
+        h('p', { class: 'small' }, 'Basta quello che hai già nell’armadio: niente da comprare.')) : null,
       h('p', { class: 'sub' }, 'Il consiglio resta nella scheda Giallo. Il resto lo scopri la sera del 31.'),
       h('button', { class: 'btn big', onclick: ok }, 'Vedi la mia scheda')));
   document.body.append(el);
@@ -1212,6 +1230,27 @@ function etichetteIntere(root) {
     el.replaceChildren(...parti.flatMap((t, i) => [i ? ' · ' : null, h('span', { class: 'seg' }, t)]).filter(Boolean));
   }
 }
+// aggiornamento arrivato da un altro telefono: se hai il dito su un pulsante aspetta che lo lasci, se no il tocco si perde
+let premuto = 0, inAttesa = false;
+addEventListener('pointerdown', () => { premuto = Date.now(); }, true);
+for (const e of ['pointerup', 'pointercancel']) addEventListener(e, () => setTimeout(() => { premuto = 0; if (inAttesa) { inAttesa = false; render(); } }, 60), true);
+// il tocco è arrivato a segno: da qui le scritture del pulsante ridisegnano subito
+addEventListener('click', () => { premuto = 0; if (inAttesa) setTimeout(() => { if (inAttesa) { inAttesa = false; render(); } }, 0); }, true);
+function ridisegna() { if (premuto && Date.now() - premuto < 1500) { inAttesa = true; return; } render(); }
+// quello che stavi facendo resta com'è: ricette aperte, testo a metà, telefonata in ascolto
+function conserva(app, nuovi) {
+  const prima = [...app.querySelectorAll('details[open] > summary')].map(x => x.textContent);
+  const campi = [...app.querySelectorAll('input[id]')].map(x => [x.id, x.value]);
+  const att = app.contains(document.activeElement) && document.activeElement.id && document.activeElement.tagName === 'INPUT' ? document.activeElement : null;
+  const cursore = att && [att.id, att.selectionStart, att.selectionEnd];
+  const suoni = [...app.querySelectorAll('audio')].filter(a => !a.paused);
+  const box = document.createElement('div'); box.append(...nuovi);
+  for (const d of box.querySelectorAll('details:not([open])')) if (prima.includes(d.querySelector('summary')?.textContent)) d.open = true;
+  for (const [id, v] of campi) { const x = box.querySelector('#' + id); if (x && v) x.value = v; }
+  for (const a of suoni) [...box.querySelectorAll('audio')].find(x => x.getAttribute('src') === a.getAttribute('src'))?.replaceWith(a);
+  app.replaceChildren(...box.childNodes);
+  const x = cursore && document.getElementById(cursore[0]); if (x) { x.focus({ preventScroll: true }); try { x.setSelectionRange(cursore[1], cursore[2]); } catch {} }
+}
 function render() {
   const app = document.getElementById('app'); const nav = document.getElementById('tabs');
   const dis = document.createElement('div'); dis.innerHTML = DISEGNI[SOLO ? 'giallo' : (!me ? 'chi' : tab)] || DISEGNI.chi; // disegni fissi del repo, niente dati utente
@@ -1234,7 +1273,7 @@ function render() {
   if (configured && loaded) { const bi = boxInstalla(); if (bi) body = [...body, bi]; }
   if (configured && loaded) { assegnaSeServe(); segnaPresenza(); }
   const foot = !admin && tab !== 'regia' && configured ? h('button', { class: 'btn ghost', style: 'align-self:center;font-size:13px;min-height:36px;padding:6px 14px;opacity:.7', onclick: () => go('regia') }, 'Area organizzatore') : null;
-  app.replaceChildren(...[head, error ? h('p', { class: 'warn', role: 'alert' }, error) : null, ...body, foot].filter(Boolean));
+  conserva(app, [head, error ? h('p', { class: 'warn', role: 'alert' }, error) : null, ...body, foot].filter(Boolean));
   // barra in basso
   const tabs = SOLO ? [['giallo', 'Giallo']] : [['squadra', 'Cena dei mondi'], ['giallo', 'Giallo'], ['oscar', 'Oscar'], ['giochi', 'Giochi']];
   if (admin) tabs.push(['regia', 'Regia']);
@@ -1349,7 +1388,7 @@ function showMissione() {
       h('p', { class: 'eyebrow' }, 'Solo per te · non dirlo a nessuno'),
       h('h1', {}, 'Una ', h('em', {}, 'missione')),
       h('div', { style: 'font-size:18px;line-height:1.45' }, passiMissione()),
-      h('button', { class: 'btn big', onclick: () => { save('task', String(g.task.at)); document.getElementById('missione')?.remove(); patch({ giallo: { ...state.giallo, task: { ...state.giallo.task, done: Date.now() } } }); } }, 'Fatto: boccetta svuotata, sono in salotto')));
+      h('button', { class: 'btn big', onclick: () => { save('task', String(g.task.at)); document.getElementById('missione')?.remove(); patchGiallo({ 'task.done': Date.now() }); } }, 'Fatto: boccetta svuotata, sono in salotto')));
   document.body.append(el);
   try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch {}
 }
@@ -1445,7 +1484,7 @@ function showTelefonata() {
 }
 function showCall() {
   const g = state.giallo; const old = document.getElementById('chiamata');
-  const due = g && g.call && g.call.to === me && load('call') !== String(g.call.at);
+  const due = g && g.call && g.round === 0 && !g.allarme && g.call.to === me && load('call') !== String(g.call.at);
   if (!due) { old?.remove(); return; }
   if (old) return;
   const el = h('div', { id: 'chiamata', role: 'alertdialog', style: 'position:fixed;inset:0;z-index:50;background:#171C36;display:flex;align-items:center;justify-content:center;padding:calc(24px + env(safe-area-inset-top,0px)) max(20px, env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) max(20px, env(safe-area-inset-left,0px))' },
