@@ -11,6 +11,7 @@ if (SOLO) document.title = 'Delitto a Villa Ferraris';
 import { NOMI, caricaRitratti } from './ritratti.js';
 import { ACCESSORI, cartellino } from './accessori.js';
 import { DISEGNI } from './disegni.js';
+import { nazioniConBandiere } from './bandiere.js';
 
 /* ---------- stato ---------- */
 const NO_GIALLO = { assign: [], narrator: null, round: 0, accuse: false, solved: false, call: null, task: null, allarme: null, via: null };
@@ -172,7 +173,7 @@ function screenSquadra() {
     const m = menuById(t.menu); const mates = t.members.filter(x => x !== me);
     out.push(h('div', { class: 'box gold reveal' },
       h('h3', {}, 'La tua squadra · ' + m.course),
-      h('p', { class: 'big-dish' }, m.country),
+      h('p', { class: 'big-dish', style: 'font-size:clamp(32px,10vw,42px)' }, nazioniConBandiere(m.country, h)),
       h('p', { style: 'font-size:18px;font-weight:600' }, m.dish),
       h('p', { class: 'sub' }, mates.length ? 'Cucini con ' + mates.join(', ') : 'Cucini da solo: tutta la gloria è tua')));
     out.push(h('div', { class: 'box' }, h('h3', {}, 'Quando si cucina'),
@@ -1177,6 +1178,7 @@ function render() {
   // barra in basso
   const tabs = SOLO ? [['giallo', 'Giallo']] : [['squadra', 'Cena dei mondi'], ['giallo', 'Giallo'], ['oscar', 'Oscar'], ['giochi', 'Giochi']];
   if (admin) tabs.push(['regia', 'Regia']);
+  ordineTab = tabs.map(t => t[0]);
   nav.style.setProperty('--n', tabs.length);
   nav.replaceChildren(...tabs.map(([id, label]) => h('button', { 'aria-current': tab === id ? 'page' : null, onclick: () => go(me || id === 'regia' ? id : 'chi') }, label)));
   nav.hidden = !configured || (loaded && chiusa());
@@ -1189,6 +1191,34 @@ function render() {
   showAllarme();
   showRivela();
 }
+// scorrendo col dito a destra o a sinistra si passa alla scheda accanto (stesso ordine della barra in basso)
+let ordineTab = [];
+let tocco = null;
+function swipeAttivo(e) {
+  if (!me || !configured || !loaded || chiusa() || SOLO) return false;
+  if (document.getElementById('tabs').hidden || document.querySelector('[role=alertdialog]')) return false;
+  if (e.touches.length !== 1) return false;
+  const x = e.touches[0].clientX;
+  if (x < 24 || x > innerWidth - 24) return false; // bordi: lasciati al «indietro» del telefono
+  return !(e.target.closest && e.target.closest('input,textarea,select,[contenteditable],.no-swipe'));
+}
+addEventListener('touchstart', e => {
+  tocco = swipeAttivo(e) ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() } : null;
+}, { passive: true });
+addEventListener('touchend', e => {
+  if (!tocco) return; const t0 = tocco; tocco = null;
+  const p = e.changedTouches[0]; const dx = p.clientX - t0.x; const dy = p.clientY - t0.y;
+  if (Date.now() - t0.t > 700 || Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 1.8) return;
+  if (getSelection && String(getSelection()).length) return;
+  const i = ordineTab.indexOf(tab); if (i < 0) return;
+  const j = i + (dx < 0 ? 1 : -1); if (j < 0 || j >= ordineTab.length) return;
+  go(ordineTab[j]);
+  const app = document.getElementById('app');
+  app.classList.remove('entra-dx', 'entra-sx'); void app.offsetWidth;
+  app.classList.add(dx < 0 ? 'entra-dx' : 'entra-sx');
+}, { passive: true });
+addEventListener('touchcancel', () => { tocco = null; }, { passive: true });
+
 // orologio della villa: parte col «Via!» alle 19:20 e va a metà velocità (1 minuto della villa = 2 minuti veri)
 function mosseAttive(g) { return !!(g && g.via && g.round === 0 && !g.allarme); }
 function minVilla(g) { return 20 + Math.floor(Math.max(0, Date.now() - g.via) / 120000); }

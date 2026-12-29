@@ -1,19 +1,19 @@
-// Disegni a tratto per le intestazioni: linee d'inchiostro un po' storte, rosso vino pieno.
-// Il filtro "mano" fa tremare le linee come se fossero fatte a penna.
-const INK = '#1E2B5E', VINO = '#A3262F';
-const filtro = id => `<filter id="${id}" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".022" numOctaves="2" seed="7"/><feDisplacementMap in="SourceGraphic" scale="2.4"/></filter>`;
-const svg = (id, w, hgt, body, label, trema = true) =>
-  `<svg class="disegno" viewBox="0 0 ${w} ${hgt}" role="img" aria-label="${label}" xmlns="http://www.w3.org/2000/svg"><defs>${filtro(id)}</defs>` +
-  `<g ${trema ? `filter="url(#${id})"` : ""} fill="none" stroke="${INK}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${body}</g></svg>`;
+// Disegni a tratto per le intestazioni: inchiostro blu, rosso vino pieno, carta crema.
+// Stessa regola per tutti: linee nette, luce da sinistra in alto, ombre portate verso destra.
+const INK = '#1E2B5E', VINO = '#A3262F', VINO2 = '#7E1A22';
+const CARTA = '#FBF7EF', CARTA2 = '#F3ECDF', OMBRA = '#E0D3BC', OMBRA2 = '#D3C4A8';
+const svg = (id, w, hgt, body, label) =>
+  `<svg class="disegno" viewBox="0 0 ${w} ${hgt}" role="img" aria-label="${label}" xmlns="http://www.w3.org/2000/svg">` +
+  `<g fill="none" stroke="${INK}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${body}</g></svg>`;
 
-// riempimento a scarabocchio: righe fitte oblique dentro un tracciato
+// riempimento pieno dentro un tracciato
 const scarabocchio = (id, d, colore = VINO) => `<path d="${d}" fill="${colore}" stroke="${colore}" stroke-width="1.5"/>`;
 
 // stellina a quattro raggi e scintille
 const stella = (x, y, r) => `<path d="M${x} ${y - r} L${x + r * .28} ${y - r * .28} L${x + r} ${y} L${x + r * .28} ${y + r * .28} L${x} ${y + r} L${x - r * .28} ${y + r * .28} L${x - r} ${y} L${x - r * .28} ${y - r * .28} Z"/>`;
 const scintilla = (x, y, r) => Array.from({ length: 8 }, (_, i) => { const a = i * Math.PI / 4, r0 = r * .3; return `<path d="M${(x + Math.cos(a) * r0).toFixed(1)} ${(y + Math.sin(a) * r0).toFixed(1)} L${(x + Math.cos(a) * r).toFixed(1)} ${(y + Math.sin(a) * r).toFixed(1)}"/>`; }).join('');
 
-// calice inclinato: coppa, stelo, piede; vino rosso dentro
+// calice semplice (usato dalla tavola, che resta com'è)
 function calice(x, y, rot, pieno = true, id = 'c', sc = 1) {
   const coppa = 'M-22 0 C-24 26 -14 44 0 46 C14 44 24 26 22 0 Z';
   const vino = 'M-23 18 C-20 34 -12 44 0 45 C12 44 20 34 23 18 C10 22 -10 14 -23 18 Z';
@@ -21,11 +21,151 @@ function calice(x, y, rot, pieno = true, id = 'c', sc = 1) {
     `<path d="${coppa}"/><path d="M0 46 L0 84"/><path d="M-16 88 C-8 83 8 83 16 88"/></g>`;
 }
 
-const brindisi = svg('m1', 320, 130,
-  calice(122, 26, -16, true, 'v1') + calice(198, 26, 16, true, 'v2') +
-  '<path d="M150 14 L155 5 M160 12 L160 1 M170 14 L165 5"/>' +
-  stella(70, 40, 11) + stella(258, 30, 9) + stella(40, 92, 6) + scintilla(282, 88, 14) + scintilla(92, 104, 9),
+// calice «vero»: coppa a tulipano con bocca ellittica, vino con la superficie sempre orizzontale
+// anche quando il bicchiere è inclinato, riflesso sul vetro, stelo e piede.
+// (x, y) = centro della bocca; livello = quota del vino nel disegno (non nel bicchiere)
+function bicchiere(id, x, y, rot, sc, livello) {
+  const T = `translate(${x} ${y}) rotate(${rot}) scale(${sc})`;
+  const coppa = 'M-20 0 C-22 20 -14 39 0 41 C14 39 22 20 20 0 Z';
+  return `<defs><clipPath id="${id}"><path transform="${T}" d="${coppa}"/></clipPath></defs>` +
+    `<path transform="${T}" d="${coppa}" fill="${CARTA}" stroke="none"/>` +
+    `<g clip-path="url(#${id})" stroke="none"><rect x="${x - 60}" y="${livello}" width="120" height="80" fill="${VINO}"/>` +
+    `<rect x="${x - 60}" y="${livello}" width="120" height="${(2.2 * sc).toFixed(1)}" fill="${VINO2}"/>` +
+    // ombra del vetro sul lato destro (luce da sinistra)
+    `<path transform="${T}" d="M9 2 C16 3 19 6 20 0 C22 20 14 39 0 41 C10 34 13 18 9 2 Z" fill="${INK}" opacity=".12"/></g>` +
+    `<g transform="${T}">` +
+    `<path d="M-14 5 C-15.5 15 -12.5 26 -7 33" stroke="${CARTA}" stroke-width="2.6" opacity=".95"/>` +
+    `<path d="${coppa}"/><ellipse cx="0" cy="0" rx="20" ry="3.6" fill="${CARTA}" fill-opacity=".55" stroke-width="1.8"/>` +
+    `<path d="M0 41 C-1.4 46 -1.2 70 -1.6 78 M0 41 C1.4 46 1.2 70 1.6 78" stroke-width="2"/>` +
+    `<ellipse cx="0" cy="80.5" rx="15" ry="3.4" fill="${CARTA}"/></g>`;
+}
+
+const brindisi = svg('m1', 320, 132,
+  // due calici che si toccano sul bordo: il vino resta in piano, il vetro si inclina
+  bicchiere('cb1', 137, 34, 15, 1, 55) + bicchiere('cb2', 183, 34, -15, 1, 55) +
+  // tintinnio
+  '<path d="M152 17 L148 9 M160 14 L160 4 M168 17 L172 9" stroke-width="2"/>' +
+  stella(70, 40, 11) + stella(256, 34, 9) + stella(44, 94, 6) + scintilla(278, 92, 13) + scintilla(92, 106, 8),
   'Due calici che brindano');
+
+const bottiglia = svg('m3', 320, 150,
+  // bottiglia di vetro scuro inclinata: spalla, collo con capsula, etichetta; il vino scende nel calice
+  `<g transform="translate(58 22) rotate(28) scale(.7)">` +
+  `<path d="M4 -19 L94 -19 C110 -19 116 -7 132 -6.5 L160 -6.5 L160 6.5 L132 6.5 C116 7 110 19 94 19 L4 19 C1 19 0 16 0 12 L0 -12 C0 -16 1 -19 4 -19 Z" fill="${INK}"/>` +
+  // riflesso lungo il vetro in alto (luce da sinistra in alto)
+  `<path d="M8 -13 L88 -13 C100 -13 108 -9 114 -5 M126 -3 L156 -3" stroke="${CARTA}" stroke-width="2.4" opacity=".45"/>` +
+  // capsula rosso vino sul collo, anello della bocca
+  `<path d="M138 -7.5 L160 -7.5 L160 7.5 L138 7.5 Z" fill="${VINO}" stroke="${VINO2}" stroke-width="1.6"/><path d="M144 -7.5 L144 7.5" stroke="${VINO2}" stroke-width="1.2"/>` +
+  `<path d="M160 -8.5 L165 -8.5 L165 8.5 L160 8.5 Z" fill="${INK}" stroke-width="1.6"/>` +
+  // etichetta: cornice sottile, stemmino, due righe di scritta, ombra in basso dove il vetro gira
+  `<path d="M26 -19 L74 -19 L74 19 L26 19 Z" fill="${CARTA}" stroke="${CARTA}" stroke-width="1"/>` +
+  `<path d="M26 11 L74 11 L74 19 L26 19 Z" fill="${OMBRA}" stroke="none"/>` +
+  `<path d="M30 -15 L70 -15 L70 15 L30 15 Z" stroke="${VINO}" stroke-width="1.2"/>` +
+  `<circle cx="50" cy="-5" r="4.5" stroke="${VINO}" stroke-width="1.4"/><path d="M48 -5 L52 -5 M50 -7 L50 -3" stroke="${VINO}" stroke-width="1.2"/>` +
+  `<path d="M38 4 L62 4 M42 9 L58 9" stroke="${INK}" stroke-width="1.6"/></g>` +
+  // filo di vino: esce dalla bocca e cade dritto nel calice
+  `<path d="M160 76.5 C162.5 82 164 90 164 107" stroke="${VINO}" stroke-width="3.4"/>` +
+  bicchiere('cg1', 166, 96, 0, .6, 107) +
+  // piccola onda dove il filo tocca il vino
+  `<path d="M160 108.8 C162 107.4 166 107.4 168 108.8" stroke="${CARTA}" stroke-width="1.2"/>` +
+  // piano del tavolo, ombra del calice verso destra, tappo appoggiato
+  `<path d="M176 144.6 C186 142.6 200 142.6 206 144.1 C200 146.2 186 146.4 176 145.4 Z" fill="${OMBRA}" stroke="none"/>` +
+  `<path d="M108 145.2 L262 145.2" stroke-width="1.4"/>` +
+  `<g transform="translate(222 137.6) rotate(-8)"><path d="M0 0 L14 0 L14 7 L0 7 Z" fill="${OMBRA}" stroke="none" transform="translate(3 1.5)"/>` +
+  `<path d="M0 0 L14 0 L14 7 L0 7 Z" fill="#E7D3B0" stroke-width="1.6"/><ellipse cx="14" cy="3.5" rx="1.6" ry="3.5" fill="${VINO}" stroke="${VINO}" stroke-width="1"/>` +
+  `<circle cx="4" cy="2.5" r=".6" fill="${INK}" stroke="none"/><circle cx="8" cy="4.6" r=".6" fill="${INK}" stroke="none"/></g>` +
+  stella(280, 34, 9) + scintilla(270, 98, 11) + stella(40, 98, 7) + stella(232, 22, 6),
+'Una bottiglia che versa il vino in un calice');
+
+const premio = svg('m6', 320, 132,
+  // busta vista dal retro, un po' girata: lembi laterali e di sotto, lembo di sopra chiuso dal sigillo
+  '<g transform="rotate(-4 160 90)">' +
+  // ombra portata sul piano, verso destra in basso
+  `<path d="M101 64 L229 64 L229 129 L101 129 Z" fill="${OMBRA}" stroke="none"/>` +
+  `<path d="M96 58 L224 58 L224 124 L96 124 Z" fill="${CARTA}"/>` +
+  // lembo destro e lembo di sotto un filo più scuri (luce da sinistra)
+  `<path d="M224 58 L170 94 L224 124 Z" fill="${CARTA2}" stroke="none"/>` +
+  `<path d="M96 124 L150 92 L170 92 L224 124 Z" fill="${OMBRA}" stroke="none" opacity=".55"/>` +
+  '<path d="M96 124 L151 91 M224 124 L169 91" stroke-width="2"/>' +
+  // ombra sotto il lembo di sopra
+  `<path d="M98 59 L160 99.5 L222 59 L160 96 Z" fill="${OMBRA2}" stroke="none"/>` +
+  `<path d="M96 58 L160 96 L224 58 Z" fill="${CARTA2}"/>` +
+  `<path d="M96 124 L96 58 L224 58 L224 124 Z"/>` +
+  // sigillo di ceralacca: bordo colato, ombra a destra, rilievo con stella
+  `<path d="M163 108 C167 107 172 110 173.5 113.5 C172 112 168 111.5 166 112 Z" fill="${OMBRA2}" stroke="none"/>` +
+  `<path d="M177.0 96.0 L178.2 98.4 L177.8 100.8 L175.7 102.5 L173.5 103.8 L172.4 105.5 L172.0 108.0 L171.2 110.6 L169.2 111.9 L166.5 111.7 L164.0 111.1 L162.0 111.5 L160.0 113.0 L157.6 114.2 L155.2 113.8 L153.5 111.7 L152.2 109.5 L150.5 108.4 L148.0 108.0 L145.4 107.2 L144.1 105.2 L144.3 102.5 L144.9 100.0 L144.5 98.0 L143.0 96.0 L141.8 93.6 L142.2 91.2 L144.3 89.5 L146.5 88.2 L147.6 86.5 L148.0 84.0 L148.8 81.4 L150.8 80.1 L153.5 80.3 L156.0 80.9 L158.0 80.5 L160.0 79.0 L162.4 77.8 L164.8 78.2 L166.5 80.3 L167.8 82.5 L169.5 83.6 L172.0 84.0 L174.6 84.8 L175.9 86.8 L175.7 89.5 L175.1 92.0 L175.5 94.0 Z" fill="${VINO}" stroke="${VINO2}" stroke-width="1.6"/>` +
+  `<path d="M171 89 C175 95 173 104 166 107.5 C163 108.6 158 109 154 107.5 C162 106 170 100 171 89 Z" fill="${VINO2}" stroke="none"/>` +
+  `<circle cx="160" cy="96" r="11.5" stroke="#E9B9B0" stroke-width="1.4"/>` +
+  `<path d="M151.5 90 C153 87.5 156 86 159 86" stroke="#F0C9C0" stroke-width="1.6"/>` +
+  `<path d="M160.0 89.0 L161.8 93.6 L166.7 93.8 L162.9 96.9 L164.1 101.7 L160.0 99.0 L155.9 101.7 L157.1 96.9 L153.3 93.8 L158.2 93.6 Z" fill="#F0C9C0" stroke="#F0C9C0" stroke-width="1"/>` +
+  '</g>' +
+  stella(128, 28, 11) + stella(168, 14, 9) + stella(202, 32, 12) + scintilla(62, 52, 13) + scintilla(262, 72, 12) + stella(50, 104, 6) + stella(278, 114, 7),
+'Una busta chiusa col sigillo');
+
+// faccia del dado: (ox,oy) angolo, u e v i due lati; punti in coordinate 0..1 della faccia
+const faccia = (ox, oy, u, v, fill, punti, colore = INK) =>
+  `<path d="M${ox} ${oy} l${u[0]} ${u[1]} l${v[0]} ${v[1]} l${-u[0]} ${-u[1]} Z" fill="${fill}"/>` +
+  `<g transform="matrix(${u[0]} ${u[1]} ${v[0]} ${v[1]} ${ox} ${oy})" fill="${colore}" stroke="none">` +
+  punti.map(([a, b]) => `<circle cx="${a}" cy="${b}" r="${punti.length === 1 ? .15 : .11}"/>`).join('') + '</g>';
+
+const carte = svg('m5', 320, 130,
+  // tre carte a ventaglio (dorsi a losanghe, l'asso di cuori davanti) e un dado in prospettiva
+  `<defs><pattern id="dorso" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">` +
+  `<rect width="7" height="7" fill="${VINO}"/><path d="M0 0 L0 7 M0 0 L7 0" stroke="${CARTA}" stroke-width="1.1"/></pattern></defs>` +
+  (() => {
+    const bordo = 'M-28 -92 L28 -92 C31 -92 33 -90 33 -87 L33 -5 C33 -2 31 0 28 0 L-28 0 C-31 0 -33 -2 -33 -5 L-33 -87 C-33 -90 -31 -92 -28 -92 Z';
+    const cuore = s => `<path transform="scale(${s})" d="M0 6 C-9 -1 -9 -10 -3 -10 C-1 -10 0 -8.5 0 -7 C0 -8.5 1 -10 3 -10 C9 -10 9 -1 0 6 Z" fill="${VINO}" stroke="none"/>`;
+    const angolo = `<path d="M-4 6 L0 -6 L4 6 M-2.6 2 L2.6 2" stroke="${VINO}" stroke-width="1.9"/><g transform="translate(0 14)">${cuore(.55)}</g>`;
+    const carta = (r, fronte) => `<g transform="rotate(${r} 0 40)">` +
+      `<path d="${bordo}" transform="translate(4 3)" fill="${OMBRA}" stroke="none"/>` +
+      `<path d="${bordo}" fill="${CARTA}"/>` +
+      (fronte
+        ? `<g transform="translate(-24 -79)">${angolo}</g><g transform="translate(24 -13) rotate(180)">${angolo}</g>` +
+          `<g transform="translate(0 -48)">${cuore(2.2)}</g>` +
+          `<path d="M-6 -60 C-10 -58 -12 -54 -11 -51" stroke="${CARTA}" stroke-width="1.6" opacity=".8"/>`
+        : `<path d="M-27 -86 L27 -86 L27 -6 L-27 -6 Z" fill="url(#dorso)" stroke="${VINO2}" stroke-width="1.2"/>` +
+          `<path d="M-24 -83 L24 -83 L24 -9 L-24 -9 Z" stroke="${CARTA}" stroke-width="1.2"/>`) + `</g>`;
+    return `<g transform="translate(146 114) scale(.9)">${carta(-24, false)}${carta(-6, false)}${carta(14, true)}</g>`;
+  })() +
+  // dado: ombra sul piano a destra, poi le tre facce (sopra chiara, sinistra media, destra scura)
+  `<path d="M262 104 L286 92 L301 98 L277 110 Z" fill="${OMBRA}" stroke="none"/>` +
+  faccia(238, 62, [24, -12], [24, 12], CARTA, [[.5, .5]], VINO) +
+  faccia(238, 62, [24, 12], [0, 30], CARTA2, [[.27, .27], [.73, .73]]) +
+  faccia(262, 74, [24, -12], [0, 30], '#E2D6BF', [[.25, .25], [.5, .5], [.75, .75]]) +
+  stella(50, 40, 10) + scintilla(56, 96, 12) + stella(298, 26, 7),
+'Carte da gioco e un dado');
+
+const biglietto = `<g transform="rotate(-5 110 76)">` +
+  `<path d="M50 40 L150 40 L160 50 L160 112 L50 112 Z" transform="translate(4 4)" fill="${OMBRA}" stroke="none"/>` +
+  `<path d="M50 40 L150 40 L160 50 L160 112 L50 112 Z" fill="${CARTA}"/>` +
+  `<path d="M150 40 L150 50 L160 50 Z" fill="${OMBRA2}" stroke-width="1.8"/>` +
+  `<path d="M62 56 L134 56 M62 68 L144 68 M62 80 L140 80 M62 92 L112 92" stroke-width="1.5"/>` +
+  `<path d="M120 101 C124 97 128 104 132 99 C135 96 138 101 144 99" stroke="${VINO}" stroke-width="1.6"/></g>`;
+const lente = svg('m4', 320, 132,
+  // biglietto con l'angolo piegato; la lente sopra ingrandisce davvero le righe che ha sotto
+  biglietto +
+  `<ellipse cx="147" cy="76" rx="31" ry="30" fill="${INK}" opacity=".1" stroke="none"/>` +
+  `<path d="M168 90 L203 120" stroke="${INK}" stroke-width="10" opacity=".1"/>` +
+  `<defs><clipPath id="vetro"><circle cx="140" cy="70" r="28"/></clipPath></defs>` +
+  `<circle cx="140" cy="70" r="28" fill="${CARTA2}" stroke="none"/>` +
+  `<g clip-path="url(#vetro)"><g transform="translate(140 70) scale(1.55) translate(-140 -70)" stroke-width="2">${biglietto}</g>` +
+  `<circle cx="140" cy="70" r="28" fill="${INK}" opacity=".05" stroke="none"/>` +
+  `<path d="M154 44 C164 50 168 60 166 72" stroke="${INK}" stroke-width="5" opacity=".07"/></g>` +
+  `<circle cx="140" cy="70" r="30.5" stroke-width="5"/>` +
+  `<path d="M119 58 C122 50 129 45 137 44" stroke="${CARTA}" stroke-width="3.2"/><path d="M117 66 L117.5 63" stroke="${CARTA}" stroke-width="2.6"/>` +
+  `<path d="M161 92 L168 99" stroke-width="7"/>` +
+  `<path d="M168.5 98.5 L200 125" stroke-width="10.5"/><path d="M170.5 97 L198.5 120.5" stroke="${CARTA}" stroke-width="2" opacity=".35"/>` +
+  `<path d="M172 101 L175.5 104" stroke="${VINO}" stroke-width="10.5" stroke-linecap="butt"/>` +
+  // chiave antica appoggiata: anello, fusto, mappa coi denti
+  `<g transform="translate(244 52) rotate(28)">` +
+  `<path d="M3 2 L44 2 M38 2 L38 12 L44 12 M31 2 L31 9" transform="translate(2 3)" stroke="${OMBRA2}" stroke-width="3.6"/>` +
+  `<circle cx="-6" cy="2" r="7.5" stroke="${OMBRA2}" stroke-width="3.6" transform="translate(2 3)"/>` +
+  `<circle cx="-6" cy="2" r="7.5" stroke-width="3.2"/><circle cx="-6" cy="2" r="2.6" stroke-width="1.4"/>` +
+  `<path d="M1.5 2 L44 2" stroke-width="3.2"/><path d="M38 2 L38 12 L44 12 L44 2 M31 2 L31 9" stroke-width="2.6"/>` +
+  `<path d="M6 -1 L6 5 M9 -1 L9 5" stroke-width="1.4"/></g>` +
+  stella(28, 30, 8) + stella(296, 34, 7) + stella(28, 102, 5) + scintilla(286, 106, 10),
+  'Una lente su un biglietto');
+
 
 const tavola = svg('m2', 320, 148,
   // tavola rotonda: tovaglia a pieghe, vaso di fiori tra due candele, due calici
@@ -59,54 +199,5 @@ const tavola = svg('m2', 320, 148,
   `<path d="M130.5 38 C127 33 130 28 130.5 24 C132 29 135 33 130.5 38 Z M189.5 38 C186 33 189 28 189.5 24 C191 29 194 33 189.5 38 Z" fill="${VINO}" stroke="${VINO}" stroke-width="1.2"/>` +
   stella(44, 26, 9) + stella(276, 22, 8) + stella(96, 12, 6) + stella(224, 10, 6) + scintilla(30, 56, 8) + scintilla(290, 54, 8) + stella(208, 22, 5) + stella(112, 22, 5),
 'Una tavola apparecchiata', false);
-
-const bottiglia = svg('m3', 320, 136,
-  // bottiglia inclinata col collo in giù, il vino cade nel calice
-  `<g transform="translate(66 14) rotate(26) scale(.82)">` +
-  `<path d="M0 -14 C0 -18 3 -20 8 -20 L92 -20 C104 -20 112 -14 120 -8 C126 -5 132 -5 140 -5 L150 -5 L150 5 L140 5 C132 5 126 5 120 8 C112 14 104 20 92 20 L8 20 C3 20 0 18 0 14 Z" fill="${INK}"/>` +
-  `<path d="M150 -7 L156 -7 L156 7 L150 7 Z" fill="${INK}"/>` +
-  `<path d="M30 -20 L70 -20 L70 20 L30 20 Z" fill="#F3ECDF" stroke="#F3ECDF" stroke-width="1"/><path d="M30 -20 L30 20 M70 -20 L70 20" stroke-width="2"/><path d="M41 -12 L41 12 M50 -12 L50 12 M59 -8 L59 8" stroke="${VINO}" stroke-width="2.6"/></g>` +
-  `<path d="M180 72 C184 78 187 84 188 94" stroke="${VINO}" stroke-width="3.2"/>` +
-  calice(192, 82, 0, true, "v3", .6) + stella(282, 34, 9) + scintilla(268, 104, 11) + stella(40, 96, 7) + stella(232, 22, 6),
-'Una bottiglia che versa il vino in un calice');
-
-const lente = svg('m4', 320, 130,
-  // lente d'ingrandimento sopra un biglietto, un'impronta, una chiave
-  '<path d="M60 40 L170 30 L178 104 L68 114 Z"/><path d="M80 56 L150 50 M82 70 L156 64 M84 84 L132 80"/>' +
-  '<circle cx="214" cy="62" r="34"/><circle cx="214" cy="62" r="27" stroke-width="1.4"/><path d="M238 88 L276 120" stroke-width="8"/>' +
-  scarabocchio('l1', 'M196 48 C204 40 222 40 228 50 C214 46 204 48 196 56 Z') +
-  '<path d="M270 30 C262 30 262 42 270 42 C278 42 278 30 270 30 Z M270 42 L270 70 M270 54 L278 54 M270 62 L276 62"/>' +
-  stella(36, 30, 8) + stella(296, 96, 7),
-  'Una lente su un biglietto');
-
-const carte = svg('m5', 320, 130,
-  // tre carte a ventaglio (l'asso di cuori davanti) e un dado in prospettiva
-  (() => {
-    const carta = (r, fronte) => `<g transform="rotate(${r} 0 40)">` +
-      `<path d="M-30 -100 L30 -100 C34 -100 36 -98 36 -94 L36 -6 C36 -2 34 0 30 0 L-30 0 C-34 0 -36 -2 -36 -6 L-36 -94 C-36 -98 -34 -100 -30 -100 Z" fill="#F3ECDF"/>` +
-      (fronte
-        ? `<path d="M0 -42 C-16 -54 -16 -72 -4 -72 C-1 -72 0 -69 0 -66 C0 -69 1 -72 4 -72 C16 -72 16 -54 0 -42 Z" fill="${VINO}" stroke="${VINO}"/>` +
-          `<path d="M-28 -78 L-24 -92 L-20 -78 M-27 -82 L-21 -82" stroke="${VINO}" stroke-width="2"/>`
-        : `<path d="M-26 -90 L26 -90 L26 -10 L-26 -10 Z" stroke-width="1.6"/><path d="M0 -66 L12 -50 L0 -34 L-12 -50 Z" fill="${VINO}" stroke="${VINO}" stroke-width="1.4"/>`) + `</g>`;
-    return `<g transform="translate(146 112) scale(.9)">${carta(-24, false)}${carta(-6, false)}${carta(14, true)}</g>`;
-  })() +
-  // dado: faccia sopra, sinistra, destra
-  '<path d="M262 50 L286 62 L262 74 L238 62 Z" fill="#F3ECDF"/><path d="M238 62 L262 74 L262 104 L238 92 Z" fill="#F3ECDF"/><path d="M262 74 L286 62 L286 92 L262 104 Z" fill="#E9DFCC"/>' +
-  `<ellipse cx="262" cy="62" rx="4" ry="2.4" fill="${VINO}" stroke="${VINO}"/>` +
-  `<circle cx="245" cy="76" r="2.6" fill="${INK}"/><circle cx="255" cy="91" r="2.6" fill="${INK}"/>` +
-  `<circle cx="280" cy="72" r="2.6" fill="${INK}"/><circle cx="274" cy="83" r="2.6" fill="${INK}"/><circle cx="268" cy="94" r="2.6" fill="${INK}"/>` +
-  stella(50, 40, 10) + scintilla(56, 96, 12) + stella(298, 26, 7),
-'Carte da gioco e un dado');
-
-const premio = svg('m6', 320, 130,
-  // busta chiusa: lembo di sopra a punta, lembi di sotto, sigillo di ceralacca sulla punta
-  '<path d="M96 58 L224 58 L224 124 L96 124 Z" fill="#FBF7EF"/>' +
-  '<path d="M96 124 L150 90 M224 124 L170 90"/>' +
-  '<path d="M96 58 L160 96 L224 58" fill="#F3ECDF"/>' +
-  `<path d="M177.0 96.0 L178.2 98.4 L177.8 100.8 L175.7 102.5 L173.5 103.8 L172.4 105.5 L172.0 108.0 L171.2 110.6 L169.2 111.9 L166.5 111.7 L164.0 111.1 L162.0 111.5 L160.0 113.0 L157.6 114.2 L155.2 113.8 L153.5 111.7 L152.2 109.5 L150.5 108.4 L148.0 108.0 L145.4 107.2 L144.1 105.2 L144.3 102.5 L144.9 100.0 L144.5 98.0 L143.0 96.0 L141.8 93.6 L142.2 91.2 L144.3 89.5 L146.5 88.2 L147.6 86.5 L148.0 84.0 L148.8 81.4 L150.8 80.1 L153.5 80.3 L156.0 80.9 L158.0 80.5 L160.0 79.0 L162.4 77.8 L164.8 78.2 L166.5 80.3 L167.8 82.5 L169.5 83.6 L172.0 84.0 L174.6 84.8 L175.9 86.8 L175.7 89.5 L175.1 92.0 L175.5 94.0 Z" fill="${VINO}" stroke="${VINO}"/>` +
-  `<circle cx="160" cy="96" r="11.5" stroke="#F3ECDF" stroke-width="1.4"/>` +
-  `<path d="M160.0 89.0 L161.8 93.6 L166.7 93.8 L162.9 96.9 L164.1 101.7 L160.0 99.0 L155.9 101.7 L157.1 96.9 L153.3 93.8 L158.2 93.6 Z" fill="#F3ECDF" stroke="#F3ECDF" stroke-width="1"/>` +
-  stella(128, 30, 11) + stella(168, 16, 9) + stella(200, 34, 12) + scintilla(64, 52, 14) + scintilla(262, 72, 12) + stella(50, 104, 6) + stella(278, 114, 7),
-'Una busta con le stelle');
 
 export const DISEGNI = { chi: brindisi, squadra: tavola, giallo: bottiglia, indagine: lente, oscar: premio, giochi: carte, regia: lente };
