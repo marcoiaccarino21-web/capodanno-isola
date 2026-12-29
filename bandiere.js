@@ -1,6 +1,5 @@
 // Bandierine nello stile dei disegni dell'app: colori pieni della palette, contorno a inchiostro,
 // ombra portata beige in basso a destra, telo appena mosso, senza asta.
-// Sul riquadro rosso vino un bordino crema la stacca dal fondo.
 const INK = '#1E2B5E';
 // colori un po' spenti, come stampati su carta
 const C = { rosso: '#A3262F', giallo: '#D9A441', blu: '#1E2B5E', bianco: '#FBF7EF', zafferano: '#D9863A', verde: '#2F6B45', navy: '#1E2B5E', gblu: '#2E4F9A' };
@@ -19,7 +18,17 @@ const telo = `${fwd(TOP)} ${back(BOT)} Z`;
 
 const DISEGNO = {
   // rosso, giallo doppio, rosso (bandiera civile, senza stemma)
-  Spagna: () => fascia(0, .25, C.rosso) + fascia(.25, .75, C.giallo) + fascia(.75, 1, C.rosso),
+  // rosso, giallo doppio, rosso, con lo stemma (semplificato) verso l'asta
+  Spagna: () => fascia(0, .25, C.rosso) + fascia(.25, .75, C.giallo) + fascia(.75, 1, C.rosso) +
+    `<g transform="translate(12 19.6) skewY(-4)" stroke="${INK}" stroke-width=".55" stroke-linejoin="round">` +
+    // colonne d'Ercole ai lati
+    `<path d="M-5.2 -3.6 L-5.2 4 M5.2 -3.6 L5.2 4" stroke-width=".9"/><path d="M-6 -3.8 L-4.4 -3.8 M-6 4.2 L-4.4 4.2 M4.4 -3.8 L6 -3.8 M4.4 4.2 L6 4.2" stroke-width=".6"/>` +
+    // corona
+    `<path d="M-2.6 -4.2 L-2.9 -6 L-1.4 -5 L0 -6.6 L1.4 -5 L2.9 -6 L2.6 -4.2 Z" fill="${C.giallo}"/>` +
+    // scudo inquartato rosso e crema con il fondo a punta
+    `<path d="M-3 -4 L3 -4 L3 1.2 C3 3.4 1.4 4.6 0 5 C-1.4 4.6 -3 3.4 -3 1.2 Z" fill="${C.bianco}"/>` +
+    `<path d="M-3 -4 L0 -4 L0 0.4 L-3 0.4 Z M0 0.4 L3 0.4 L3 1.2 C3 3.4 1.4 4.6 0 5 Z" fill="${C.rosso}" stroke="none"/>` +
+    `<path d="M-3 -4 L3 -4 L3 1.2 C3 3.4 1.4 4.6 0 5 C-1.4 4.6 -3 3.4 -3 1.2 Z M0 -4 L0 5 M-3 0.4 L3 0.4" fill="none"/></g>`,
   // nove strisce blu e bianche, quadrato blu con croce bianca
   Grecia: () => Array.from({ length: 9 }, (_, i) => fascia(i / 9, (i + 1) / 9, i % 2 ? C.bianco : C.gblu)).join('') +
     `<path d="M2 8 C6 6.6 9.5 6.3 15 7.2 L15 20 C9.5 19.4 6 19.6 2 20.8 Z" fill="${C.gblu}"/>` +
@@ -37,11 +46,10 @@ let k = 0;
 export function bandiera(paese) {
   const f = DISEGNO[paese]; if (!f) return '';
   const id = 'bd' + (k++);
-  return `<svg class="bandiera" viewBox="0 0 40 40" role="img" aria-label="Bandiera ${paese}" xmlns="http://www.w3.org/2000/svg">` +
+  return `<svg class="bandiera" viewBox="1.2 4.6 39 31.4" role="img" aria-label="Bandiera ${paese}" xmlns="http://www.w3.org/2000/svg">` +
     `<defs><clipPath id="${id}c"><path d="${telo}"/></clipPath></defs>` +
     `<path d="${telo}" transform="translate(2.2 2)" fill="${OMBRA}"/>` +
-    // bordino crema sotto l'inchiostro: sul riquadro rosso vino la bandiera resta staccata dal fondo
-    `<path d="${telo}" fill="${C.bianco}" stroke="${C.bianco}" stroke-width="4" stroke-linejoin="round"/>` +
+    `<path d="${telo}" fill="${C.bianco}"/>` +
     `<g clip-path="url(#${id}c)">${f()}</g>` +
     `<path d="${telo}" fill="none" stroke="${INK}" stroke-width="1.5" stroke-linejoin="round"/>` +
     `</svg>`;
@@ -50,6 +58,7 @@ export function bandiera(paese) {
 // «Spagna e Grecia» → ogni nazione con la sua bandierina accanto
 export function nazioniConBandiere(testo, h) {
   return testo.split(/( e )/).map(s => {
+    if (s === ' e ') return '\u2009e '; // spazio sottile tra bandiera e «e»
     if (!DISEGNO[s]) return s;
     const w = h('span', { class: 'bandiera-w' }); w.innerHTML = bandiera(s); // svg fisso del repo, niente dati utente
     return h('span', { class: 'nazione' }, s, w);
