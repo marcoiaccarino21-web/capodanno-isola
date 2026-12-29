@@ -84,8 +84,8 @@ export const PROGRAM = [
     ['Dopo', 'Giochi alcolici per chi vuole']
   ]},
   { day: 'Giovedì 31 dicembre', title: 'Delitto a Villa Ferraris', rows: [
-    ['Mattina', 'Gita a Valenza (24 km, mezz’ora di macchina): centro, Duomo e vetrina della bottega orafa del MOD'],
-    ['Pranzo', 'Piadine con crudo, cotto, stracchino e insalata'],
+    ['10:15', 'Partenza per la degustazione di vino delle 11 (circa 40 minuti di macchina, posto da definire)'],
+    ['13:30', 'Pranzo a casa: piadine con crudo, cotto, stracchino e insalata'],
     ['Pomeriggio', 'Si preparano tutti insieme lasagne, lenticchie e tiramisù, poi ognuno si mette il cartellino del suo personaggio'],
     ['19:15', 'Aperitivo in piedi con patatine e stick di piadina, con i cartellini a tracolla: Ottavio Ferraris accoglie gli ospiti'],
     ['19:25', 'Discorso e brindisi di Ottavio, che poi si ritira nello studio; al suo «Via!» parte l’orologio della villa'],
