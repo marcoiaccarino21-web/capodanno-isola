@@ -119,7 +119,7 @@ function boxSpesa(piatti) {
   const presi = voci.filter(x => vocePresa(x.k)).length;
   const finita = () => { if (voci.every(x => vocePresa(x.k))) avvisoDoppi(piatti); };
   return h('div', { class: 'box' }, h('h3', {}, 'La spesa della tua squadra'),
-    h('p', { class: 'small' }, `Tutto quello che serve ai piatti che avete scelto, dosi per 6 porzioni (dopo il pranzo basta così anche in 8). ${presi} su ${voci.length} nel carrello: le spunte le vede tutta la squadra. Quando avete preso tutto, l’app vi ricorda di controllare i doppioni con la spesa comune.`),
+    h('p', { class: 'small' }, `Tutto quello che serve ai piatti che avete scelto, dosi per 6 porzioni. ${presi} su ${voci.length} nel carrello: le spunte le vede tutta la squadra. Quando avete preso tutto, l’app vi ricorda di controllare i doppioni con la spesa comune.`),
     piatti.map(d => [h('p', { class: 'squadra-piatto' }, d.label),
       h('div', { class: 'spesa' }, (SPESA[d.id] || []).map(([cosa, qt], i) => { const k = 'd-' + d.id + '-' + i; return bottoneVoce(k, cosa, qt, finita); }))]).flat());
 }
