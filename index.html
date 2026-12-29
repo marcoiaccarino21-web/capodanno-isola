@@ -24,7 +24,7 @@
   --night:var(--paper); --night-2:var(--paper-2); --night-3:var(--paper-3); --cream:var(--text); --gold:var(--wine); --gold-2:var(--wine);
   --hand:'Caveat', 'Segoe Print', cursive; --type:'Courier Prime', 'Courier New', monospace;
   --display:var(--hand); --body:'Karla', 'Segoe UI', Arial, sans-serif;
-  --r1:255px 14px 225px 16px/16px 225px 14px 255px; --r2:14px 225px 16px 255px/255px 16px 225px 14px;
+  --r1:10px; --r2:8px;
   color-scheme:light;
 }
 *{box-sizing:border-box}
@@ -164,6 +164,22 @@ nav.tabs button[aria-current="page"]{color:var(--wine)}nav.tabs button[aria-curr
 @keyframes entraSx{from{opacity:.3;transform:translateX(-36px)}to{opacity:1;transform:none}}
 html,body{overflow-x:hidden}
 @media (prefers-reduced-motion:reduce){.reveal,#app.entra-dx,#app.entra-sx,.spunta.nuova path{animation:none}}
+/* meno «generato»: bordi diritti e sottili, meno riquadri, classifiche a puntini invece delle barre */
+.box{border-width:1.5px}
+.nominee,.btn,.btn.ghost{border-width:1.5px}
+.attacco{font:600 18px/1.45 var(--body);color:var(--text)}
+header .btn.ghost{border:0;padding:0 2px!important;min-height:0!important;text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px;background:none}
+.striscia{border:0;border-top:1.5px dashed rgba(30,43,94,.35);border-radius:0;padding:14px 2px 0;gap:6px}
+.striscia .row{gap:22px;flex-wrap:nowrap;justify-content:flex-start}.striscia .btn{white-space:nowrap;min-height:0;padding:0;background:none;border:0;color:var(--wine);text-decoration:underline;text-underline-offset:3px;font-size:14px}
+.striscia .btn.ghost{color:var(--muted)}.striscia .row > *{flex:0 0 auto!important}
+button.nominee:has(> strong[style]){background:none;border:0;border-bottom:1.5px dashed rgba(30,43,94,.35);border-radius:0;padding:10px 30px 14px 2px;position:relative}
+button.nominee:has(> strong[style])::after{content:'';position:absolute;right:4px;top:22px;width:16px;height:12px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 12'%3E%3Cpath d='M1 6.5 C5 6 10 6.2 14 6 M9.5 1.5 L14.5 6 L9.8 10.5' fill='none' stroke='%23A3262F' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat}
+button.btn.ghost[style*="align-self:center"]{border:0;background:none;text-decoration:underline;text-underline-offset:3px;color:var(--muted)}
+.ricetta summary::after{color:var(--muted);font:500 13px var(--body);text-decoration:underline;text-underline-offset:3px}
+.tally .bar{display:none}
+.tally div > span:first-child{display:flex;align-items:baseline;gap:6px;min-width:0}
+.tally div > span:first-child::after{content:'';flex:1;border-bottom:2px dotted rgba(30,43,94,.3);transform:translateY(-4px)}
+.tally .count{font:700 20px/1 var(--hand);color:var(--ink)}
 </style>
 </head>
 <body>
