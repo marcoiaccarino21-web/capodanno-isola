@@ -16,7 +16,7 @@ export const PORTATE = [
 // Un solo forno in casa: lo usano solo pastitsio e tarte tatin (forno: true).
 export const DISHES = [
   { id: 'pancontomate', menu: 'antipasto-primo', slot: 'antipasto', country: 'Spagna', label: 'Pan con tomate e jamón', desc: 'Pane tostato strofinato con aglio e pomodoro, olio e prosciutto crudo. Il più veloce: 20 minuti.' },
-  { id: 'bravas',       menu: 'antipasto-primo', slot: 'antipasto', country: 'Spagna', label: 'Patatas bravas con alioli', desc: 'Patate a cubetti croccanti con salsa piccante al pimentón e maionese all’aglio. Friggitrice ad aria o padella.' },
+  { id: 'bravas',       menu: 'antipasto-primo', slot: 'antipasto', country: 'Spagna', label: 'Patatas bravas con alioli', desc: 'Patate a cubetti croccanti con salsa piccante al pimentón e maionese all’aglio. In padella.' },
   { id: 'gambas',       menu: 'antipasto-primo', slot: 'antipasto', country: 'Spagna', label: 'Gambas al ajillo', desc: 'Gamberi in padella con tanto aglio, olio e peperoncino, da tirare su col pane. 30 minuti.' },
   { id: 'pastitsio',    menu: 'antipasto-primo', slot: 'primo', country: 'Grecia', label: 'Pastitsio', forno: true, desc: 'Pasta al forno greca: ragù alla cannella e besciamella. Il più lungo (2 ore) e usa il forno.' },
   { id: 'makaronia',    menu: 'antipasto-primo', slot: 'primo', country: 'Grecia', label: 'Makaronia me kima', desc: 'Spaghetti con ragù speziato alla greca (cannella, chiodi di garofano, vino rosso) e pecorino. In pentola, 1 ora e mezza.' },
@@ -32,20 +32,20 @@ export const dishById = id => DISHES.find(d => d.id === id);
 // Piatti scelti (scelte = { antipasto: id, ... }); con una portata non ancora scelta restano tutte le proposte di quella portata.
 export const chosenDishes = (scelte = {}) => PORTATE.flatMap(p => scelte[p.id] && dishById(scelte[p.id]) ? [dishById(scelte[p.id])] : DISHES.filter(d => d.slot === p.id));
 
-// Spesa alla Metro per ogni piatto, dosi per 8 (cena di 4 portate, porzioni da menu completo).
+// Spesa alla Metro per ogni piatto, dosi per 6 porzioni (in 8 dopo il pranzo: porzioni più piccole).
 export const SPESA = {
-  pancontomate: [['Pane casereccio (o 2 baguette)', '1 kg'], ['Pomodori ramati ben maturi', '6'], ['Prosciutto crudo (serrano se c’è)', '250 g'], ['Aglio', '1 testa'], ['Olio extravergine', '1 bottiglia da 0,5 l'], ['Sale grosso', 'se manca in casa']],
-  bravas: [['Patate a pasta gialla', '2 kg'], ['Pimentón (paprika affumicata) o paprika dolce', '1 barattolino'], ['Peperoncino in polvere', '1 barattolino'], ['Passata di pomodoro', '300 g'], ['Aceto di vino', 'se manca in casa'], ['Maionese', '1 vasetto da 250 g'], ['Aglio', '1 testa'], ['Limone', '1'], ['Olio extravergine', '1 bottiglia da 0,5 l']],
-  gambas: [['Gamberi sgusciati, anche surgelati', '1 kg'], ['Aglio', '2 teste'], ['Peperoncino secco', '1 confezione'], ['Prezzemolo', '1 mazzo'], ['Limone', '1'], ['Olio extravergine', '1 bottiglia da 0,75 l'], ['Baguette', '2']],
-  pastitsio: [['Pasta lunga e grossa: bucatini, ziti o penne', '600 g'], ['Carne macinata mista', '700 g'], ['Cipolle', '2'], ['Aglio', '1 testa'], ['Passata di pomodoro', '500 g'], ['Concentrato di pomodoro', '1 tubetto'], ['Cannella in polvere', '1 barattolino'], ['Noce moscata', '1 barattolino'], ['Latte intero', '1 l'], ['Burro', '150 g'], ['Farina 00', '500 g'], ['Uova', '3'], ['Grana o pecorino grattugiato', '200 g'], ['Olio extravergine', '1 bottiglia da 0,5 l']],
-  makaronia: [['Spaghetti grossi', '700 g'], ['Carne macinata mista', '800 g'], ['Cipolle', '2'], ['Aglio', '1 testa'], ['Passata di pomodoro', '700 g'], ['Concentrato di pomodoro', '1 tubetto'], ['Vino rosso', '1 bottiglia (ne serve un bicchiere)'], ['Cannella in stecca o in polvere', '1 confezione'], ['Chiodi di garofano', '1 barattolino'], ['Alloro', '1 confezione'], ['Pecorino grattugiato', '200 g'], ['Burro', '50 g'], ['Olio extravergine', '1 bottiglia da 0,5 l']],
-  kritharoto: [['Risoni (pasta a forma di riso)', '700 g'], ['Cipolle', '2'], ['Aglio', '1 testa'], ['Passata di pomodoro', '700 g'], ['Dado vegetale', '1 confezione'], ['Feta', '400 g'], ['Origano secco', '1 barattolino'], ['Burro', '50 g'], ['Olio extravergine', '1 bottiglia da 0,5 l']],
-  curry: [['Pollo: sovracoscia o petto a pezzi', '1,2 kg'], ['Riso basmati', '500 g'], ['Latte di cocco', '2 lattine da 400 ml'], ['Pomodori pelati', '1 lattina da 400 g'], ['Curry in polvere (o pasta di curry)', '1 barattolino'], ['Curcuma', '1 barattolino, facoltativa'], ['Cipolle', '2'], ['Aglio', '1 testa'], ['Zenzero fresco', '1 radice'], ['Coriandolo', '1 mazzo'], ['Yogurt bianco', '250 g'], ['Limone', '1'], ['Olio di semi', '1 l']],
-  butter: [['Sovracosce di pollo disossate', '1,2 kg'], ['Riso basmati', '500 g'], ['Yogurt bianco intero', '250 g'], ['Garam masala', '1 barattolino'], ['Curry in polvere', '1 barattolino'], ['Paprika dolce', '1 barattolino'], ['Aglio', '1 testa'], ['Zenzero fresco', '1 radice'], ['Cipolle', '2'], ['Passata di pomodoro', '700 g'], ['Burro', '150 g'], ['Panna da cucina', '200 ml'], ['Zucchero o miele', 'se manca in casa'], ['Limone', '1'], ['Coriandolo', '1 mazzo, facoltativo'], ['Olio di semi', '1 l']],
-  chana: [['Ceci lessati in scatola', '5 lattine da 400 g'], ['Riso basmati', '500 g'], ['Pomodori pelati', '2 lattine da 400 g'], ['Cipolle', '3'], ['Aglio', '1 testa'], ['Zenzero fresco', '1 radice'], ['Garam masala', '1 barattolino'], ['Cumino in polvere (o semi)', '1 barattolino'], ['Curcuma', '1 barattolino'], ['Peperoncino in polvere', '1 barattolino'], ['Limone', '1'], ['Coriandolo', '1 mazzo'], ['Yogurt bianco', '250 g, per servire'], ['Olio di semi', '1 l']],
-  crepes: [['Uova', '4'], ['Farina 00', '500 g'], ['Latte intero', '1 l'], ['Burro', '125 g'], ['Zucchero', '500 g'], ['Crema spalmabile', '1 barattolo da 400 g'], ['Limoni', '3']],
-  mousse: [['Cioccolato fondente al 60-70%', '300 g'], ['Uova freschissime', '6'], ['Zucchero', '500 g (ne servono 60 g)'], ['Burro', '30 g'], ['Lamponi o scaglie di cioccolato per decorare', 'facoltativi']],
-  tatin: [['Mele golden o renette', '1,5 kg (8-9 mele)'], ['Zucchero', '500 g (ne servono 200 g)'], ['Burro', '125 g'], ['Pasta sfoglia rotonda', '1 rotolo (2 se le teglie sono due)'], ['Cannella in polvere', 'facoltativa'], ['Limone', '1'], ['Gelato alla vaniglia o panna da montare', '1 vaschetta da 500 g']]
+  pancontomate: [['Pane casereccio (o 2 baguette)', '750 g'], ['Pomodori ramati ben maturi', '5'], ['Prosciutto crudo (serrano se c’è)', '200 g'], ['Aglio', '1 testa'], ['Olio extravergine', '1 bottiglia da 0,5 l'], ['Sale grosso', 'se manca in casa']],
+  bravas: [['Patate a pasta gialla', '1,5 kg'], ['Pimentón (paprika affumicata) o paprika dolce', '1 barattolino'], ['Peperoncino in polvere', '1 barattolino'], ['Passata di pomodoro', '250 g'], ['Aceto di vino', 'se manca in casa'], ['Maionese', '1 vasetto da 250 g'], ['Aglio', '1 testa'], ['Limone', '1'], ['Olio extravergine', '1 bottiglia da 0,5 l']],
+  gambas: [['Gamberi sgusciati, anche surgelati', '750 g'], ['Aglio', '1 testa grande'], ['Peperoncino secco', '1 confezione'], ['Prezzemolo', '1 mazzo'], ['Limone', '1'], ['Olio extravergine', '1 bottiglia da 0,5 l'], ['Baguette', '2']],
+  pastitsio: [['Pasta lunga e grossa: bucatini, ziti o penne', '450 g'], ['Carne macinata mista', '500 g'], ['Cipolle', '2 piccole'], ['Aglio', '1 testa'], ['Passata di pomodoro', '400 g'], ['Concentrato di pomodoro', '1 tubetto'], ['Cannella in polvere', '1 barattolino'], ['Noce moscata', '1 barattolino'], ['Latte intero', '1 l (ne servono 750 ml)'], ['Burro', '125 g'], ['Farina 00', '500 g (ne servono 75 g)'], ['Uova', '2'], ['Grana o pecorino grattugiato', '150 g'], ['Olio extravergine', '1 bottiglia da 0,5 l']],
+  makaronia: [['Spaghetti grossi', '500 g'], ['Carne macinata mista', '600 g'], ['Cipolle', '2 piccole'], ['Aglio', '1 testa'], ['Passata di pomodoro', '500 g'], ['Concentrato di pomodoro', '1 tubetto'], ['Vino rosso', '1 bottiglia (ne serve un bicchiere)'], ['Cannella in stecca o in polvere', '1 confezione'], ['Chiodi di garofano', '1 barattolino'], ['Alloro', '1 confezione'], ['Pecorino grattugiato', '150 g'], ['Burro', '40 g'], ['Olio extravergine', '1 bottiglia da 0,5 l']],
+  kritharoto: [['Risoni (pasta a forma di riso)', '500 g'], ['Cipolle', '2 piccole'], ['Aglio', '1 testa'], ['Passata di pomodoro', '500 g'], ['Dado vegetale', '1 confezione'], ['Feta', '300 g'], ['Origano secco', '1 barattolino'], ['Burro', '40 g'], ['Olio extravergine', '1 bottiglia da 0,5 l']],
+  curry: [['Pollo: sovracoscia o petto a pezzi', '900 g'], ['Riso basmati', '400 g'], ['Latte di cocco', '2 lattine da 400 ml (ne servono 1 e mezza)'], ['Pomodori pelati', '1 lattina da 400 g'], ['Curry in polvere (o pasta di curry)', '1 barattolino'], ['Curcuma', '1 barattolino, facoltativa'], ['Cipolle', '2'], ['Aglio', '1 testa'], ['Zenzero fresco', '1 radice'], ['Coriandolo', '1 mazzo'], ['Yogurt bianco', '1 vasetto da 200-250 g'], ['Limone', '1'], ['Olio di semi', '1 l']],
+  butter: [['Sovracosce di pollo disossate', '900 g'], ['Riso basmati', '400 g'], ['Yogurt bianco intero', '200 g'], ['Garam masala', '1 barattolino'], ['Curry in polvere', '1 barattolino'], ['Paprika dolce', '1 barattolino'], ['Aglio', '1 testa'], ['Zenzero fresco', '1 radice'], ['Cipolle', '2 piccole'], ['Passata di pomodoro', '500 g'], ['Burro', '125 g'], ['Panna da cucina', '200 ml (ne servono 150)'], ['Zucchero o miele', 'se manca in casa'], ['Limone', '1'], ['Coriandolo', '1 mazzo, facoltativo'], ['Olio di semi', '1 l']],
+  chana: [['Ceci lessati in scatola', '4 lattine da 400 g'], ['Riso basmati', '400 g'], ['Pomodori pelati', '2 lattine da 400 g (ne servono 1 e mezza)'], ['Cipolle', '2'], ['Aglio', '1 testa'], ['Zenzero fresco', '1 radice'], ['Garam masala', '1 barattolino'], ['Cumino in polvere (o semi)', '1 barattolino'], ['Curcuma', '1 barattolino'], ['Peperoncino in polvere', '1 barattolino'], ['Limone', '1'], ['Coriandolo', '1 mazzo'], ['Yogurt bianco', '200 g, per servire'], ['Olio di semi', '1 l']],
+  crepes: [['Uova', '3'], ['Farina 00', '500 g (ne servono 260 g)'], ['Latte intero', '1 l (ne servono 520 ml)'], ['Burro', '125 g'], ['Zucchero', '500 g'], ['Crema spalmabile', '1 barattolo da 400 g'], ['Limoni', '2']],
+  mousse: [['Cioccolato fondente al 60-70%', '225 g'], ['Uova freschissime', '5'], ['Zucchero', '500 g (ne servono 45 g)'], ['Burro', '25 g'], ['Lamponi o scaglie di cioccolato per decorare', 'facoltativi']],
+  tatin: [['Mele golden o renette', '1,2 kg (6-7 mele)'], ['Zucchero', '500 g (ne servono 150 g)'], ['Burro', '125 g (ne servono 75 g)'], ['Pasta sfoglia rotonda', '1 rotolo'], ['Cannella in polvere', 'facoltativa'], ['Limone', '1'], ['Gelato alla vaniglia o panna da montare', '1 vaschetta da 500 g']]
 };
 
 // Spesa comune alla Metro il 30 mattina, prima del sorteggio (da lista-spesa-isola-30-12.md). Spunte condivise tra tutti i telefoni.
@@ -179,81 +179,81 @@ export function assignCharacters(people, order, narrator, rnd = Math.random) {
   return [...fissi, ...altri.map((p, i) => ({ p, c: liberi[i] }))];
 }
 
-// Ricette per 8 persone: ogni piatto è una delle proposte per le 4 portate della cena. Un solo forno: lo usano solo pastitsio e tarte tatin.
+// Ricette per 6 porzioni (si mangia in 8, dopo il pranzo): ogni piatto è una delle proposte per le 4 portate della cena. Un solo forno: lo usano solo pastitsio e tarte tatin.
 export const RICETTE = {
   pancontomate: { portata: 'Antipasto', tempo: '20 minuti', passi: [
-    'Taglia il pane a fette di un dito e tostale: sulla piastra, nel tostapane o nella friggitrice ad aria (200 °C, 4-5 minuti). Non usare il forno, serve al pastitsio.',
+    'Taglia il pane a fette di un dito e tostale: sulla piastra, nel tostapane o in padella. Non usare il forno, serve al pastitsio.',
     'Strofina ogni fetta ancora calda con mezzo spicchio d’aglio crudo.',
     'Taglia i pomodori a metà e strofinali sul pane schiacciandoli, finché resta solo la buccia in mano. In alternativa grattugiali e spalma la polpa col cucchiaio.',
     'Sale grosso, un bel giro d’olio extravergine e sopra una fetta di crudo. Prepararli quando gli altri si siedono, se no il pane si ammolla.'] },
   pastitsio: { portata: 'Primo', tempo: '2 ore, di cui 45 minuti in forno a 180 °C', passi: [
-    'Ragù: in una pentola larga soffriggi 2 cipolle tritate e 2 spicchi d’aglio nell’olio. Aggiungi i 700 g di carne e rosola a fuoco alto finché perde l’acqua.',
-    'Unisci la passata, 1 cucchiaio di concentrato, 1 cucchiaino scarso di cannella, un bicchiere d’acqua, sale e pepe. Cuoci 40 minuti a fuoco basso, deve restare denso.',
-    'Besciamella: sciogli 100 g di burro, aggiungi 100 g di farina e mescola 1 minuto. Versa 1 litro di latte caldo a filo con la frusta e cuoci finché si addensa. Fuori dal fuoco: noce moscata, sale, metà del formaggio e, quando è tiepida, 2 uova sbattute.',
+    'Ragù: in una pentola larga soffriggi 2 cipolle tritate e 2 spicchi d’aglio nell’olio. Aggiungi i 500 g di carne e rosola a fuoco alto finché perde l’acqua.',
+    'Unisci la passata, 1 cucchiaio di concentrato, mezzo cucchiaino abbondante di cannella, mezzo bicchiere d’acqua, sale e pepe. Cuoci 40 minuti a fuoco basso, deve restare denso.',
+    'Besciamella: sciogli 75 g di burro, aggiungi 75 g di farina e mescola 1 minuto. Versa 750 ml di latte caldo a filo con la frusta e cuoci finché si addensa. Fuori dal fuoco: noce moscata, sale, metà del formaggio e, quando è tiepida, 1 uovo sbattuto.',
     'Pasta: cuocila molto al dente (metà del tempo della confezione), scolala e condiscila con 1 uovo sbattuto, una noce di burro e un pugno di formaggio.',
-    'In una teglia grande imburrata (circa 30x40, o due più piccole): metà pasta, tutto il ragù, l’altra metà della pasta, sopra la besciamella e il formaggio rimasto.',
+    'In una teglia imburrata da circa 25x35: metà pasta, tutto il ragù, l’altra metà della pasta, sopra la besciamella e il formaggio rimasto.',
     'Forno a 180 °C per 40-45 minuti, finché la crosta è dorata. Fallo riposare 15 minuti prima di tagliarlo a quadrati: si può infornare mentre si mangia l’antipasto.'] },
   curry: { portata: 'Secondo', tempo: '1 ora', passi: [
-    'Marinata, se avete tempo anche al mattino: pollo a pezzi con 4 cucchiai di yogurt, 1 cucchiaio di curry e sale. Almeno 20 minuti in frigo.',
-    'In una pentola larga con olio di semi rosola 2 cipolle tritate per 8-10 minuti, finché sono dorate. Aggiungi 3 spicchi d’aglio e 3 cm di zenzero grattugiati e 2 cucchiai di curry (più un cucchiaino di curcuma): 1 minuto, mescolando.',
-    'Unisci il pollo e fallo colorare 5 minuti. Poi i pelati schiacciati e le 2 lattine di latte di cocco. Sale e 20-25 minuti a fuoco basso col coperchio socchiuso.',
-    'Riso: sciacqua 500 g di basmati finché l’acqua è chiara, cuocilo con 750 ml d’acqua e sale a fuoco minimo col coperchio, 12 minuti, poi 5 di riposo senza aprire.',
+    'Marinata, se avete tempo anche al mattino: 900 g di pollo a pezzi con 3 cucchiai di yogurt, 1 cucchiaio di curry e sale. Almeno 20 minuti in frigo.',
+    'In una pentola larga con olio di semi rosola 2 cipolle tritate per 8-10 minuti, finché sono dorate. Aggiungi 2 spicchi d’aglio e 2 cm di zenzero grattugiati e 1 cucchiaio e mezzo di curry (più mezzo cucchiaino di curcuma): 1 minuto, mescolando.',
+    'Unisci il pollo e fallo colorare 5 minuti. Poi i pelati schiacciati e una lattina e mezza di latte di cocco (600 ml). Sale e 20-25 minuti a fuoco basso col coperchio socchiuso.',
+    'Riso: sciacqua 400 g di basmati finché l’acqua è chiara, cuocilo con 600 ml d’acqua e sale a fuoco minimo col coperchio, 12 minuti, poi 5 di riposo senza aprire.',
     'Assaggia il curry, aggiusta di sale e succo di limone e servi sul riso con coriandolo tritato e un cucchiaio di yogurt.'] },
   bravas: { portata: 'Antipasto', tempo: '50 minuti', passi: [
-    'Sbuccia 2 kg di patate e tagliale a cubetti di 2-3 cm. Sciacquale, asciugale bene con un canovaccio e condiscile con olio e sale.',
-    'Cuocile nella friggitrice ad aria a 200 °C per 20-25 minuti, scuotendo il cestello a metà, in più giri. Senza friggitrice: in padella larga con un dito d’olio, a fuoco medio-alto, girandole spesso. Non usare il forno se l’altra squadra fa la tarte tatin o voi il pastitsio.',
-    'Salsa brava: in un pentolino scalda 3 cucchiai d’olio con 2 spicchi d’aglio schiacciati, aggiungi 1 cucchiaio di pimentón e mezzo cucchiaino di peperoncino (di più se vi piace forte), poi subito 300 g di passata, un goccio d’aceto e sale. 10 minuti a fuoco basso.',
+    'Sbuccia 1,5 kg di patate e tagliale a cubetti di 2-3 cm. Sciacquale, asciugale bene con un canovaccio e condiscile con olio e sale.',
+    'Cuocile in padella larga con un dito d’olio, a fuoco medio-alto, girandole spesso, in due giri se non ci stanno: 20-25 minuti. Non usare il forno se l’altra squadra fa la tarte tatin o voi il pastitsio.',
+    'Salsa brava: in un pentolino scalda 3 cucchiai d’olio con 2 spicchi d’aglio schiacciati, aggiungi 1 cucchiaio di pimentón e mezzo cucchiaino di peperoncino (di più se vi piace forte), poi subito 250 g di passata, un goccio d’aceto e sale. 10 minuti a fuoco basso.',
     'Alioli veloce: mescola la maionese con 1 spicchio d’aglio grattugiato, un filo d’olio e qualche goccia di limone.',
     'Servi le patate calde in un piatto grande, con sopra la salsa brava a cucchiaiate e l’alioli a parte.'] },
   gambas: { portata: 'Antipasto', tempo: '30 minuti', passi: [
     'Se i gamberi sono surgelati, mettili a scongelare in frigo dal pomeriggio. Asciugali bene con la carta da cucina e salali.',
-    'Sbuccia e affetta sottile 12-14 spicchi d’aglio. Trita il prezzemolo. Taglia le baguette a fette.',
+    'Sbuccia e affetta sottile 9-10 spicchi d’aglio. Trita il prezzemolo. Taglia le baguette a fette.',
     'In una padella larga (o due) scalda un bel dito d’olio a fuoco basso con l’aglio e 2-3 peperoncini spezzati, finché l’aglio è appena dorato: non deve bruciare.',
     'Alza la fiamma, butta i gamberi in un solo strato (in due giri se non ci stanno) e cuocili 2 minuti per lato, finché sono rosa.',
     'Spegni, aggiungi prezzemolo e qualche goccia di limone e porta in tavola nella padella, ancora sfrigolante, con il pane per fare la scarpetta nell’olio.'] },
   makaronia: { portata: 'Primo', tempo: '1 ora e mezza', passi: [
-    'In una pentola larga soffriggi 2 cipolle tritate e 3 spicchi d’aglio nell’olio. Aggiungi 800 g di carne e rosola a fuoco alto finché perde l’acqua.',
-    'Sfuma con un bicchiere di vino rosso. Poi 700 g di passata, 1 cucchiaio di concentrato, 1 stecca di cannella (o un cucchiaino scarso in polvere), 3 chiodi di garofano, 2 foglie d’alloro, sale, pepe e un bicchiere d’acqua.',
+    'In una pentola larga soffriggi 2 cipolle tritate e 3 spicchi d’aglio nell’olio. Aggiungi 600 g di carne e rosola a fuoco alto finché perde l’acqua.',
+    'Sfuma con un bicchiere di vino rosso. Poi 500 g di passata, 1 cucchiaio di concentrato, 1 stecca di cannella (o mezzo cucchiaino abbondante in polvere), 2 chiodi di garofano, 2 foglie d’alloro, sale, pepe e mezzo bicchiere d’acqua.',
     'Cuoci 1 ora a fuoco basso, mescolando ogni tanto: deve restare denso. Alla fine togli cannella, chiodi di garofano e alloro.',
     'Cuoci gli spaghetti in acqua salata, scolali e condiscili in pentola con il burro e un pugno di pecorino.',
     'Servi con il ragù sopra e altro pecorino a parte, come fanno in Grecia.'] },
   kritharoto: { portata: 'Primo', tempo: '40 minuti', passi: [
-    'Prepara 1,5 litri di brodo con il dado e tienilo caldo.',
+    'Prepara 1,1 litri di brodo con il dado e tienilo caldo.',
     'In una pentola larga soffriggi nell’olio 2 cipolle tritate e 2 spicchi d’aglio, 5 minuti.',
-    'Aggiungi 700 g di risoni e tostali 2 minuti mescolando. Poi 700 g di passata e 1 cucchiaio d’origano.',
+    'Aggiungi 500 g di risoni e tostali 2 minuti mescolando. Poi 500 g di passata e 1 cucchiaio d’origano.',
     'Cuoci come un risotto, aggiungendo il brodo un mestolo alla volta e mescolando spesso, per 12-15 minuti: devono restare cremosi, non asciutti.',
     'Spegni, manteca con il burro e metà della feta sbriciolata. Servi con il resto della feta sopra, un filo d’olio e un pizzico d’origano.'] },
   butter: { portata: 'Secondo', tempo: '1 ora e un quarto', passi: [
-    'Marinata, almeno 30 minuti in frigo (anche dalla mattina): pollo a pezzi con 250 g di yogurt, 2 spicchi d’aglio e 3 cm di zenzero grattugiati, 1 cucchiaio di garam masala, 1 di paprika, 1 cucchiaino di curry e sale.',
+    'Marinata, almeno 30 minuti in frigo (anche dalla mattina): 900 g di pollo a pezzi con 200 g di yogurt, 2 spicchi d’aglio e 2 cm di zenzero grattugiati, 1 cucchiaio di garam masala, 1 di paprika, 1 cucchiaino di curry e sale.',
     'In una padella larga con un filo d’olio rosola il pollo (senza troppa marinata) a fuoco alto, in due giri, finché è colorato. Mettilo da parte.',
-    'Nella stessa padella sciogli 100 g di burro e rosola 2 cipolle tritate 8 minuti. Aggiungi 2 spicchi d’aglio, 1 cucchiaio di garam masala e 1 di paprika: 1 minuto.',
-    'Versa 700 g di passata, 1 cucchiaino di zucchero e sale. 15 minuti a fuoco basso. Rimetti il pollo e cuoci altri 15 minuti.',
-    'Riso: sciacqua 500 g di basmati finché l’acqua è chiara, cuocilo con 750 ml d’acqua e sale a fuoco minimo col coperchio, 12 minuti, poi 5 di riposo senza aprire.',
-    'Alla fine aggiungi la panna e il burro rimasto, assaggia, aggiusta con sale e limone e servi sul riso, con coriandolo se vi piace.'] },
+    'Nella stessa padella sciogli 75 g di burro e rosola 2 cipolle piccole tritate 8 minuti. Aggiungi 2 spicchi d’aglio, 1 cucchiaio di garam masala e 1 di paprika: 1 minuto.',
+    'Versa 500 g di passata, 1 cucchiaino di zucchero e sale. 15 minuti a fuoco basso. Rimetti il pollo e cuoci altri 15 minuti.',
+    'Riso: sciacqua 400 g di basmati finché l’acqua è chiara, cuocilo con 600 ml d’acqua e sale a fuoco minimo col coperchio, 12 minuti, poi 5 di riposo senza aprire.',
+    'Alla fine aggiungi 150 ml di panna e il burro rimasto (circa 50 g), assaggia, aggiusta con sale e limone e servi sul riso, con coriandolo se vi piace.'] },
   chana: { portata: 'Secondo', tempo: '45 minuti', passi: [
-    'In una pentola larga con olio di semi rosola 3 cipolle tritate per 10 minuti, finché sono dorate.',
-    'Aggiungi 4 spicchi d’aglio e 4 cm di zenzero grattugiati, 2 cucchiaini di cumino, 1 di curcuma, mezzo di peperoncino: 1 minuto, mescolando.',
-    'Unisci le 2 lattine di pelati schiacciati e cuoci 10 minuti. Poi i ceci scolati e sciacquati, un bicchiere d’acqua e sale: 20 minuti a fuoco basso, schiacciando qualche cece col cucchiaio per addensare.',
-    'Riso: sciacqua 500 g di basmati finché l’acqua è chiara, cuocilo con 750 ml d’acqua e sale a fuoco minimo col coperchio, 12 minuti, poi 5 di riposo senza aprire.',
+    'In una pentola larga con olio di semi rosola 2 cipolle tritate per 10 minuti, finché sono dorate.',
+    'Aggiungi 3 spicchi d’aglio e 3 cm di zenzero grattugiati, 1 cucchiaino e mezzo di cumino, 1 di curcuma, mezzo di peperoncino: 1 minuto, mescolando.',
+    'Unisci una lattina e mezza di pelati schiacciati e cuoci 10 minuti. Poi le 4 lattine di ceci scolati e sciacquati, un bicchiere d’acqua e sale: 20 minuti a fuoco basso, schiacciando qualche cece col cucchiaio per addensare.',
+    'Riso: sciacqua 400 g di basmati finché l’acqua è chiara, cuocilo con 600 ml d’acqua e sale a fuoco minimo col coperchio, 12 minuti, poi 5 di riposo senza aprire.',
     'Alla fine 1 cucchiaio di garam masala e il succo di mezzo limone. Servi sul riso con coriandolo tritato e un cucchiaio di yogurt.'] },
   mousse: { portata: 'Dolce', tempo: '30 minuti, più almeno 3 ore in frigo', passi: [
     'Va fatta per prima, appena si entra in cucina, così ha il tempo di rassodarsi. Servono uova freschissime, perché restano crude.',
-    'Sciogli 300 g di cioccolato con 30 g di burro, a bagnomaria o nel microonde a colpi di 30 secondi. Lascialo intiepidire.',
-    'Separa 6 uova. Unisci i tuorli al cioccolato uno alla volta, mescolando.',
-    'Monta gli albumi con un pizzico di sale; quando sono spumosi aggiungi 60 g di zucchero e continua finché sono ben fermi.',
+    'Sciogli 225 g di cioccolato con 25 g di burro, a bagnomaria o nel microonde a colpi di 30 secondi. Lascialo intiepidire.',
+    'Separa 5 uova. Unisci i tuorli al cioccolato uno alla volta, mescolando.',
+    'Monta gli albumi con un pizzico di sale; quando sono spumosi aggiungi 45 g di zucchero e continua finché sono ben fermi.',
     'Unisci un terzo degli albumi al cioccolato mescolando deciso, poi il resto piano, dal basso verso l’alto, per non smontarli.',
-    'Versa in 8 bicchierini o in una ciotola grande e metti in frigo almeno 3 ore. Decora con lamponi o scaglie di cioccolato.'] },
+    'Versa in 6 bicchierini o in una ciotola grande e metti in frigo almeno 3 ore. Decora con lamponi o scaglie di cioccolato.'] },
   tatin: { portata: 'Dolce', tempo: '1 ora e un quarto, di cui 30 minuti in forno a 190 °C', passi: [
     'Il forno è uno solo: se l’altra squadra fa il pastitsio, accordatevi. La tatin si può cuocere prima delle 19 e servire tiepida, oppure dopo che il pastitsio è uscito.',
-    'Sbuccia 8-9 mele, tagliale in quarti, togli il torsolo e bagnale con un po’ di limone.',
-    'Caramello: in una teglia tonda da 26-28 cm che possa andare sul fuoco (oppure in una padella, poi versalo nella teglia) sciogli 200 g di zucchero a fuoco medio senza mescolare, finché è color nocciola. Aggiungi 100 g di burro a pezzi e mescola.',
+    'Sbuccia 6-7 mele, tagliale in quarti, togli il torsolo e bagnale con un po’ di limone.',
+    'Caramello: in una teglia tonda da 24-26 cm che possa andare sul fuoco (oppure in una padella, poi versalo nella teglia) sciogli 150 g di zucchero a fuoco medio senza mescolare, finché è color nocciola. Aggiungi 75 g di burro a pezzi e mescola.',
     'Sistema i quarti di mela in piedi, stretti, sopra il caramello. Cuoci 10 minuti sul fuoco, finché le mele iniziano ad ammorbidirsi. Spolvera di cannella se vi piace.',
     'Copri con la sfoglia, rimbocca i bordi dentro la teglia e bucherellala. Forno a 190 °C per 25-30 minuti, finché è dorata.',
     'Lasciala riposare 5 minuti, poi rovesciala su un piatto grande con un colpo deciso (attenzione al caramello bollente). Servila tiepida con gelato o panna.'] },
   crepes: { portata: 'Dolce', tempo: '1 ora, più 30 minuti di riposo dell’impasto', passi: [
-    'Impasto, almeno mezz’ora prima: sbatti 4 uova con 350 g di farina, poi aggiungi 700 ml di latte a filo sbattendo finché è liscio. Unisci 2 cucchiai di zucchero, un pizzico di sale e 35 g di burro fuso. In frigo per 30 minuti.',
+    'Impasto, almeno mezz’ora prima: sbatti 3 uova con 260 g di farina, poi aggiungi 520 ml di latte a filo sbattendo finché è liscio. Unisci 1 cucchiaio e mezzo di zucchero, un pizzico di sale e 25 g di burro fuso. In frigo per 30 minuti.',
     'Scalda bene una padella antiaderente da 24 cm e ungila con un velo di burro, passato con la carta da cucina.',
     'Versa un mestolino d’impasto e ruota subito la padella per coprire il fondo.',
-    'Dopo circa un minuto, quando i bordi si staccano, girala e cuoci 30 secondi dall’altra parte. Impilale su un piatto coperto: ne vengono circa 17.',
+    'Dopo circa un minuto, quando i bordi si staccano, girala e cuoci 30 secondi dall’altra parte. Impilale su un piatto coperto: ne vengono circa 13.',
     'Farcisci al momento: crema spalmabile, oppure zucchero e succo di limone. Piega in quattro e servi.'] }
 };
