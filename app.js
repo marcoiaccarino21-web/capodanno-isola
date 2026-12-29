@@ -1142,7 +1142,7 @@ function showRivela() {
   try { navigator.vibrate && navigator.vibrate([300, 120, 300, 120, 500]); } catch {}
   if ('Notification' in window && Notification.permission === 'granted' && load('notificato') !== key) {
     save('notificato', key);
-    const opts = { body: 'Si apre! Sei ' + x.name + ', ' + x.role.charAt(0).toLowerCase() + x.role.slice(1) + '.', icon: 'icone/icona-192.png', tag: 'apertura' };
+    const opts = { body: 'Si apre! Sei ' + x.name + ', ' + x.role.charAt(0).toLowerCase() + x.role.slice(1) + '.', icon: 'icone/icona-192-v2.png', tag: 'apertura' };
     (navigator.serviceWorker ? navigator.serviceWorker.ready.then(r => r.showNotification('Capodanno 2027', opts)) : Promise.reject())
       .catch(() => { try { new Notification('Capodanno 2027', opts); } catch {} });
   }

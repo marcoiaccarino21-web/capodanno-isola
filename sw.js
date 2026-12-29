@@ -1,7 +1,7 @@
 // Service worker minimo: serve a rendere l'app installabile e ad aprirla anche con poca rete.
 // Prima prova sempre la rete (così arrivano subito le modifiche), se manca usa la copia salvata.
 // I dati del gioco (Firebase) non passano di qui.
-const CACHE = 'isola-v1';
+const CACHE = 'isola-v2';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(
   caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
