@@ -156,7 +156,7 @@ export const nuovaNotte = g => ({ ...g, fase: 'notte', turno: g.turno + 1 });
 // I punti automatici sono scritti con la chiave della partita: riscriverli dà sempre lo stesso risultato.
 export function puntiImpostore(g) {
   const voti = g.voti || {}; if (!Object.keys(voti).length) return null;
-  const top = piuVotati(voti, g.players); const preso = top.length === 1 && g.impostori.includes(top[0]);
+  const top = piuVotati(voti, g.players); const preso = top.length > 0 && top.every(n => g.impostori.includes(n));
   const p = {};
   if (preso) { for (const n of g.players) if (g.impostori.includes(voti[slugG(n)])) p[n] = 1; }
   else for (const n of g.impostori) p[n] = 3;
@@ -179,7 +179,7 @@ export function puntiGiallo(accuse, idColpevole, colpevole, narratore) {
 }
 export function classifica(torneo, people) {
   const t = Object.fromEntries((people || []).map(n => [n, 0]));
-  for (const a of Object.values(torneo?.auto || {})) for (const [n, k] of Object.entries(a.punti || {})) t[n] = (t[n] || 0) + k;
+  for (const a of Object.values(torneo?.auto || {})) for (const [n, k] of Object.entries(a?.punti || {})) t[n] = (t[n] || 0) + k;
   for (const m of Object.values(torneo?.man || {})) if (m) for (const n of m.chi || []) t[n] = (t[n] || 0) + (m.pt || 0);
   return Object.entries(t).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
 }
