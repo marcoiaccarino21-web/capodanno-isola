@@ -203,7 +203,7 @@ export function nuovoAssassino(players, by, rnd = Math.random) {
 export const viviA = a => a.players.filter(p => !(a.morti || []).some(m => m.chi === p));
 // il killer prende bersaglio e parola della vittima
 export function uccidi(a, killer, t = Date.now()) {
-  const k = slugG(killer); const vit = a.bersaglio[k]; if (!vit || vit === killer) return a;
+  const k = slugG(killer); const vit = a.bersaglio[k]; if (!vit || vit === killer || !viviA(a).includes(killer) || !viviA(a).includes(vit)) return a;
   const v = slugG(vit);
   const morti = [...(a.morti || []), { chi: vit, da: killer, parola: a.parola[k], t, prima: { bersaglio: vit, parola: a.parola[k] } }];
   const bersaglio = { ...a.bersaglio, [k]: a.bersaglio[v] }, parola = { ...a.parola, [k]: a.parola[v] };

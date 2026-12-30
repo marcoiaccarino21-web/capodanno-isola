@@ -21,6 +21,7 @@ caricaRitratti().then(r => { RITRATTI = r; render(); }).catch(() => {});
 let accuse = [];            // [{id, voter, suspect}]
 let ballots = [];           // [{id, voter, votes, at}]
 let loaded = false;
+const schedeLette = {};    // liste arrivate davvero dal server, non dalla memoria vuota
 let me = load('me');
 let admin = load('admin') === '1';
 let tab = me ? HOME : 'chi';
@@ -42,12 +43,12 @@ const setDoc = (...a) => traccia(setDocFb(...a));
 const updateDoc = (...a) => traccia(updateDocFb(...a));
 function mostraRete() {
   const fermo = [...inInvio.values()].some(t => Date.now() - t >= 4900); const old = document.getElementById('rete');
-  if (!fermo) { old?.remove(); return; }
+  document.body.classList.toggle('con-rete', fermo); if (!fermo) { old?.remove(); return; }
   if (!old) document.body.append(h('p', { id: 'rete', role: 'status' }, 'Senza rete: le ultime modifiche non sono ancora partite. Tieni aperta l’app, si inviano da sole.'));
 }
 // avviso sempre in vista sopra la barra in basso, a qualunque altezza della pagina
 function mostraAvviso() {
-  const old = document.getElementById('avviso'); if (!error) { old?.remove(); return; }
+  const old = document.getElementById('avviso'); document.body.classList.toggle('con-avviso', !!error); if (!error) { old?.remove(); return; }
   if (old) { if (old.textContent !== error) old.textContent = error; return; }
   document.body.append(h('p', { id: 'avviso', class: 'warn', role: 'alert', onclick: () => { error = ''; mostraAvviso(); } }, error));
 }
@@ -56,7 +57,7 @@ const salvato = () => { if (error) { error = ''; mostraAvviso(); } };
 let timerMotivo = null;
 function spiegaPerche(msg) { error = msg; mostraAvviso(); clearTimeout(timerMotivo); timerMotivo = setTimeout(() => { if (error === msg) salvato(); }, 5000); }
 const pulsante = (attrs, manca, azione, testo) => h('button', { ...attrs, class: attrs.class + (manca ? ' spento' : ''), onclick: manca ? () => spiegaPerche(manca) : azione }, testo);
-const elenco = l => l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' e ' + l.at(-1);
+const elenco = l => l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' e ' + l[l.length - 1];
 const SENZA_RETE = 'Senza rete: riprovo da solo appena torna.';
 const configured = !Object.values(firebaseConfig).some(v => String(v).includes('INCOLLA'));
 let db = null, stateRef = null;
@@ -68,17 +69,20 @@ if (configured) {
     if (!snap.exists() && snap.metadata?.fromCache) { error = SENZA_RETE; render(); return; }
     if (error === SENZA_RETE) error = '';
     const v = snap.exists() ? snap.data() : {};
-    state = { people: v.people || [], teams: v.teams || [], sesso: v.sesso || {}, votingOpen: !!v.votingOpen, opened: !!v.opened, revealed: v.revealed || [], nominated: v.nominated || [], revealedAt: v.revealedAt || {}, presenter: v.presenter || null, presenterMode: v.presenterMode || 'staffetta', giallo: { ...NO_GIALLO, ...(v.giallo || {}) }, tavola: v.tavola || null, gioco: v.gioco || null, assassino: v.assassino || null, torneo: v.torneo || {}, scelte: v.scelte || {}, spesa: v.spesa || {}, presenze: v.presenze || {} };
-    loaded = true; rimandaPartite();
+    state = { people: v.people || [], teams: v.teams || [], sesso: v.sesso || {}, votingOpen: !!v.votingOpen, opened: !!v.opened, revealed: v.revealed || [], nominated: v.nominated || [], revealedAt: v.revealedAt || {}, presenter: v.presenter || null, presenterMode: v.presenterMode || 'staffetta', giallo: { ...NO_GIALLO, ...(v.giallo || {}) }, tavola: v.tavola || null, gioco: v.gioco?.tipo ? v.gioco : null, assassino: v.assassino?.id ? v.assassino : null, urne: v.urne || null, torneo: v.torneo || {}, scelte: v.scelte || {}, spesa: v.spesa || {}, presenze: v.presenze || {} };
+    // un voto arrivato dopo la chiusura ricrea un pezzo di gioco senza tipo: qui sopra non conta come partita aperta
+    if (!state.votingOpen && !state.opened) { flow = null; save('voto', null); }
+    if (!loaded && me && state.giallo.call?.to === me && state.giallo.round === 0 && !state.giallo.allarme) tab = 'giallo';
+    loaded = true; rimandaPartite(); rimandaSchede();
     if (me && state.people.length && !state.people.includes(me)) { me = null; save('me', null); if (tab !== 'regia') tab = 'chi'; }
     ridisegna();
   }, e => { error = 'Non riesco a leggere i dati: controlla le regole di Firestore. (' + e.code + ')'; render(); });
   onSnapshot(collection(db, 'ballots'), snap => {
-    ballots = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    ballots = snap.docs.map(d => ({ id: d.id, ...d.data() })); if (!snap.metadata?.fromCache) schedeLette.ballots = true; rimandaSchede();
     ridisegna();
   }, () => {});
   onSnapshot(collection(db, 'accuse'), snap => {
-    accuse = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    accuse = snap.docs.map(d => ({ id: d.id, ...d.data() })); if (!snap.metadata?.fromCache) schedeLette.accuse = true; rimandaSchede();
     ridisegna();
   }, () => {});
 }
@@ -87,6 +91,16 @@ async function patch(p) {
   catch (e) { error = 'Salvataggio non riuscito (' + e.code + '). Controlla la connessione e riprova.'; render(); }
 }
 
+// passi che valgono una volta sola (aprire una busta, un'uccisione): si riparte dai dati del server. f dà i campi da scrivere, o null se non serve più
+let occupato = false;
+async function transazione(f) {
+  if (occupato) return false; occupato = true; render();
+  try {
+    const ok = await runTransaction(db, async t => { const c = f((await t.get(stateRef)).data() || {}); if (!c) return false; t.update(stateRef, c); return true; });
+    salvato(); return ok;
+  } catch (e) { error = 'Non salvato: serve la rete. Riprova tra poco.'; return false; }
+  finally { occupato = false; render(); }
+}
 // giallo: si scrive solo quello che cambia. Così un telefono rimasto senza rete non riporta indietro il giro quando si ricollega
 async function patchGiallo(campi) {
   try { await updateDoc(stateRef, Object.fromEntries(Object.entries(campi).map(([k, v]) => ['giallo.' + k, v]))); salvato(); }
@@ -115,10 +129,10 @@ function h(tag, attrs, ...kids) {
 const go = t => { tab = t; confirm = null; error = ''; partitaSalvata = ''; render(); window.scrollTo(0, 0); };
 // il voto a metà resta anche se cambi scheda o si ricarica l'app
 let votoLetto = '';
-function ricordaVoto() { if (me && votoLetto === me) save('voto', flow ? JSON.stringify({ chi: me, flow }) : null); }
+function ricordaVoto() { if (me && votoLetto === me) save('voto', flow ? JSON.stringify({ chi: me, urne: state.urne, flow }) : null); }
 function riprendiVoto() {
   if (!me || votoLetto === me) return; votoLetto = me; flow = null;
-  try { const v = JSON.parse(load('voto') || 'null'); if (v && v.chi === me && v.flow?.votes) flow = v.flow; } catch {}
+  try { const v = JSON.parse(load('voto') || 'null'); if (v && v.chi === me && (v.urne || null) === state.urne && v.flow?.votes) flow = v.flow; } catch {}
 }
 const myBallot = () => me && ballots.find(b => b.id === slug(me));
 
@@ -265,12 +279,13 @@ function screenOscar() {
   if (!flow) return [h('div', { class: 'box' }, h('h3', {}, 'Urne aperte'), h('h2', {}, 'Tocca a te, ' + me),
     h('p', { class: 'sub' }, `${cats.length} categorie, voto segreto. Non puoi votare te stesso, ma il piatto della tua squadra sì. Dopo aver imbucato non si cambia.`),
     h('button', { class: 'btn big', onclick: () => { flow = { i: 0, votes: {} }; render(); } }, 'Inizia a votare'))];
+  for (const c of cats) if (flow.votes[c.id] && !nominees(c, me, state).some(n => n.value === flow.votes[c.id])) { delete flow.votes[c.id]; flow.i = Math.min(flow.i, cats.indexOf(c)); }
   if (flow.i < cats.length) {
     const c = cats[flow.i]; const pick = flow.votes[c.id];
     return [h('p', { class: 'step' }, `Categoria ${flow.i + 1} di ${cats.length}`),
       h('h2', { style: 'text-align:center' }, c.label), c.note ? h('p', { class: 'sub', style: 'text-align:center' }, c.note) : null,
       h('div', { class: 'nominees' }, nominees(c, me, state).map(n => h('button', { class: 'nominee', 'aria-pressed': pick === n.value ? 'true' : 'false',
-        onclick: () => { flow.votes[c.id] = n.value; render(); } }, n.label, n.sub ? h('small', {}, n.sub) : null))),
+        onclick: () => { flow.votes[c.id] = n.value; salvato(); render(); } }, n.label, n.sub ? h('small', {}, n.sub) : null))),
       h('div', { class: 'row' },
         h('button', { class: 'btn ghost', style: 'flex:1', onclick: () => { if (flow.i === 0) flow = null; else flow.i--; render(); } }, 'Indietro'),
         pulsante({ class: 'btn', style: 'flex:2' }, !pick && 'Tocca un nome per andare avanti.', () => { flow.i++; error = ''; render(); window.scrollTo(0, 0); }, flow.i === cats.length - 1 ? 'Rivedi la scheda' : 'Avanti'))];
@@ -280,10 +295,29 @@ function screenOscar() {
     h('button', { class: 'btn big', onclick: castVote }, 'Imbuca la scheda'),
     h('button', { class: 'btn ghost big', onclick: () => { flow.i = 0; render(); } }, 'Correggi'))];
 }
+// scheda e accusa restano sul telefono finché il server non le ha prese: se chiudi l'app senza rete, ripartono alla prossima apertura
+const chiaveInvio = coll => 'invia:' + coll;
+function inviaScheda(coll, body, sessione) {
+  save(chiaveInvio(coll), JSON.stringify({ body, sessione }));
+  return setDoc(doc(db, coll, slug(body.voter)), body).then(() => save(chiaveInvio(coll), null), e => { save(chiaveInvio(coll), null); throw e; });
+}
+const rimandate2 = {};
+function rimandaScheda(coll, gia, aperta, sessione) {
+  if (rimandate2[coll]) return; let v; try { v = JSON.parse(load(chiaveInvio(coll)) || 'null'); } catch {}
+  if (!v?.body) { rimandate2[coll] = true; return; }
+  if (!loaded) return; rimandate2[coll] = true;
+  if (aperta && v.sessione === sessione && !gia.some(x => x.id === slug(v.body.voter))) inviaScheda(coll, v.body, sessione).catch(() => {}); else save(chiaveInvio(coll), null);
+}
+const sessioneGiallo = () => state.giallo.via || 0;
+function rimandaSchede() {
+  if (schedeLette.ballots) rimandaScheda('ballots', ballots, state.votingOpen, state.urne);
+  if (schedeLette.accuse) rimandaScheda('accuse', accuse, state.giallo.accuse && !state.giallo.solved, sessioneGiallo());
+}
 async function castVote() {
+  const f = flow, chi = me;
   const body = { voter: me, votes: flow.votes, at: new Date().toISOString() };
-  try { await setDoc(doc(db, 'ballots', slug(me)), body); flow = null; error = ''; render(); }
-  catch (e) { error = 'La scheda non è stata salvata (' + e.code + '). Se avevi già votato non puoi rivotare.'; render(); }
+  try { await inviaScheda('ballots', body, state.urne); if (me === chi) flow = null; error = ''; render(); }
+  catch (e) { if (me === chi) flow = f; error = 'La scheda non è stata salvata (' + e.code + '). Se avevi già votato non puoi rivotare.'; render(); }
 }
 
 // Cerimonia: per ogni busta il presentatore legge le nomination, poi «E l'Oscar va a…»
@@ -316,8 +350,8 @@ function prossimoPresentatore(e) {
   return state.presenter;
 }
 function apriBusta(c) {
-  const e = esito(c);
-  patch({ revealed: [...state.revealed, c.id], revealedAt: { ...state.revealedAt, [c.id]: new Date().toISOString() }, presenter: prossimoPresentatore(e) });
+  const presenter = prossimoPresentatore(esito(c));
+  transazione(v => (v.revealed || []).includes(c.id) ? null : { revealed: [...(v.revealed || []), c.id], ['revealedAt.' + c.id]: new Date().toISOString(), presenter });
 }
 // conti alla rovescia: aggiorna solo i numeri, e ridisegna quando una fase finisce
 let ticker = null;
@@ -342,7 +376,7 @@ function screenSpoglio(cats) {
   const out = [h('div', { class: 'box' }, h('h3', {}, 'Gli Oscar del Capodanno'),
     h('h2', {}, corrente ? (state.presenter === me && state.presenterMode !== 'app' ? 'Presenti tu' : 'Presenta: ' + chi) : 'Cerimonia finita'),
     h('p', { class: 'sub' }, corrente
-      ? (presenta() ? 'Le buste le vedi solo tu. Leggi ad alta voce categoria e nomination, poi guarda il vincitore e annuncialo. Poi ha 30 secondi per il discorso.' : 'Ascolta il presentatore: qui compare il vincitore appena lo annuncia.')
+      ? (state.presenterMode === 'app' ? 'Presenta chi vuole, uno alla volta. Leggi ad alta voce categoria e nomination, poi guarda il vincitore e annuncialo. Poi ha 30 secondi per il discorso.' : presenta() ? 'Le buste le vedi solo tu. Leggi ad alta voce categoria e nomination, poi guarda il vincitore e annuncialo. Poi ha 30 secondi per il discorso.' : 'Ascolta il presentatore: qui compare il vincitore appena lo annuncia.')
       : 'Tutte le statuette sono state consegnate.'))];
   let attivo = false;
   for (const c of cats) {
@@ -371,11 +405,11 @@ function screenSpoglio(cats) {
       if (sbircia !== c.id) kids.push(h('button', { class: 'btn', onclick: () => { sbircia = c.id; render(); } }, 'E l’Oscar va a… (guarda il vincitore)'));
       else kids.push(h('p', { class: 'step', style: 'text-align:left' }, 'Annuncia ad alta voce'),
         h('p', { class: 'winner' }, e.vincitori.length ? elenco(e.vincitori) : c.kind === 'auto' ? 'Nessuno' : e.punti ? 'Nessun punto' : 'Nessun voto'),
-        h('button', { class: 'btn', onclick: () => { sbircia = null; apriBusta(c); } }, 'Annunciato: parte il discorso'));
+        h('button', { class: 'btn', onclick: () => apriBusta(c) }, 'Annunciato: parte il discorso'));
     } else if (nom && cur) {
       kids.push(h('p', { class: 'sub' }, 'Il presentatore ha aperto la busta: ascolta le nomination…'));
     } else if (cur && presenta()) {
-      kids.push(c.note ? h('p', { class: 'small' }, c.note) : null, h('button', { class: 'btn', onclick: () => patch({ nominated: [...state.nominated, c.id] }) }, 'Apri la busta'));
+      kids.push(c.note ? h('p', { class: 'small' }, c.note) : null, h('button', { class: 'btn', onclick: () => transazione(v => (v.nominated || []).includes(c.id) ? null : { nominated: [...(v.nominated || []), c.id] }) }, 'Apri la busta'));
     } else kids.push(h('p', { class: 'sub' }, cur ? 'Busta ancora sigillata' : 'Dopo'));
     out.push(h('div', { class: 'envelope' + (open ? ' reveal' : '') + (cur ? ' current' : '') }, kids));
   }
@@ -447,7 +481,7 @@ function screenGiallo() {
     out.push(h('div', { class: 'box' }, h('p', { class: 'sub' }, 'I personaggi si assegnano da soli appena qualcuno apre l’app: tra un attimo qui vedrai chi sei. Il resto lo scoprirai durante la serata.')));
     return out;
   }
-  if (me && me === g.narrator) return [...out, ...screenNarratore()];
+  if (me && me === g.narrator) return [...(g.solved ? boxSoluzione() : []), ...out, ...screenNarratore()];
   const c = myChar();
   if (c) {
     const x = pers(state.giallo.assign.find(a => a.p === me));
@@ -456,7 +490,7 @@ function screenGiallo() {
       h('p', { style: 'font-size:15px;font-weight:600' }, 'Porta a tracolla il cartellino che ti ha dato Ottavio. Scheda segreta della busta e telefono: non farli vedere a nessuno.')));
     if (c.carattere) out.push(boxCarattere(c.carattere));
     if (!morto) { const bo = boxOutfit(c.id, x.sesso); if (bo) out.push(bo); }
-    if (g.call && g.call.to === me && !g.allarme && g.round === 0) out.push(h('div', { class: 'box gold' }, h('h3', {}, 'Nello studio'),
+    if (g.call && g.call.to === me && !g.allarme && g.round === 0) out.unshift(h('div', { class: 'box gold' }, h('h3', {}, 'Nello studio'),
       h('p', {}, 'Quando trovi il maestro, premi qui e grida: «Il maestro è morto!»'),
       h('button', { class: 'btn big', onclick: () => patchGiallo({ allarme: { at: Date.now() } }) }, 'Allarme!')));
     if (!morto) out.push(h('div', { class: 'box' }, h('p', { class: 'sub' }, 'Goditi l’aperitivo nei panni del tuo personaggio. Il resto arriva sul telefono durante la serata.')));
@@ -482,8 +516,8 @@ function screenGiallo() {
     out.push(h('div', { class: 'box' }, h('p', { class: 'sub' }, 'Non hai un personaggio: chiedi all’organizzatore di rifare l’assegnazione.')));
   }
   if (c || (me && me === g.narrator)) out.push(boxCartina());
-  if (g.accuse && !g.solved && me !== g.narrator) out.push(...boxAccusa()); // il narratore sa già chi è stato
-  if (g.solved) out.push(...boxSoluzione());
+  if (g.accuse && !g.solved && me !== g.narrator) out.unshift(...boxAccusa()); // il narratore sa già chi è stato
+  if (g.solved) out.unshift(...boxSoluzione());
   return out;
 }
 function boxCartina() {
@@ -586,7 +620,7 @@ function boxAccusa() {
     pulsante({ class: 'btn big' }, !suspect && 'Tocca prima il nome di chi accusi.', castAccusa, 'Accusa'))];
 }
 async function castAccusa() {
-  try { await setDoc(doc(db, 'accuse', slug(me)), { voter: me, suspect, at: new Date().toISOString() }); suspect = null; error = ''; render(); }
+  try { await inviaScheda('accuse', { voter: me, suspect, at: new Date().toISOString() }, sessioneGiallo()); suspect = null; error = ''; render(); }
   catch (e) { error = 'L’accusa non è stata salvata (' + e.code + '). Se avevi già accusato non puoi cambiarla.'; render(); }
 }
 function boxSoluzione() {
@@ -652,15 +686,15 @@ function screenRegia() {
   if (g.call && g.round === 0 && !g.allarme) gBtns.push(conferma('gallarme', 'Dai tu l’allarme a tutti', () => patchGiallo({ allarme: { at: Date.now() } })));
   // durante l'aperitivo: il colpevole va a svuotare davvero la boccetta del medico
   const killer = g.assign.find(a => a.c === GIALLO.culprit);
-  if (killer && g.round === 0 && !g.call) gBtns.push(h('button', { class: g.task ? 'btn ghost' : 'btn', onclick: () => patchGiallo({ task: { to: killer.p, at: Date.now() } }) },
-    g.task ? 'Rimanda la missione a ' + killer.p : 'Manda ' + killer.p + ' a svuotare la boccetta'));
+  if (killer && g.round === 0 && !g.call && !g.via) gBtns.push(conferma('gtask', g.task ? 'Rimanda la missione a ' + killer.p : 'Manda ' + killer.p + ' a svuotare la boccetta',
+    () => patchGiallo({ task: { to: killer.p, at: Date.now() } }), g.task ? 'btn ghost' : 'btn'));
   const ugiPronta = !killer || (g.task && g.task.done);
   if (g.assign.length && g.round === 0 && !g.allarme && !g.via && !ugiPronta && confirm !== 'gvia') gBtns.push(
     h('button', { class: 'btn', disabled: true }, g.task ? 'Via! · aspetta che ' + killer.p + ' prema «Fatto»' : 'Via! · prima manda ' + killer.p + ' a svuotare la boccetta'),
     h('button', { class: 'btn ghost', onclick: () => { confirm = 'gvia'; render(); } }, 'Via lo stesso'));
   else if (g.assign.length && g.round === 0 && !g.allarme) gBtns.push(confirm === 'gvia'
     ? h('button', { class: 'btn', onclick: () => { confirm = null; patchGiallo({ via: Date.now() }); } }, g.via ? 'Sì, riparti dalle 19:20' : 'Sì, via!')
-    : h('button', { class: g.via ? 'btn ghost' : 'btn', onclick: () => { confirm = 'gvia'; render(); } }, g.via ? 'Orologio della villa: ' + oraVilla(g) + ' · riparti da capo' : 'Via! Partono le mosse'));
+    : h('button', { id: g.via ? 'ora-regia' : null, class: g.via ? 'btn ghost' : 'btn', onclick: () => { confirm = 'gvia'; render(); } }, g.via ? 'Orologio della villa: ' + oraVilla(g) + ' · riparti da capo' : 'Via! Partono le mosse'));
   if (g.assign.length && g.round < 3) gBtns.push(conferma('ggiro', 'Sblocca il giro ' + (g.round + 1), () => patchGiallo({ round: g.round + 1 }), g.round === 0 && !g.allarme ? 'btn ghost' : 'btn'));
   if (g.round === 3 && !g.accuse) gBtns.push(conferma('gaccuse', 'Apri le accuse', () => patchGiallo({ accuse: true }), 'btn'));
   if (g.accuse && !g.solved) gBtns.push(confirm === 'gsolve'
@@ -669,7 +703,7 @@ function screenRegia() {
   if (confirm === 'gvia' || confirm === 'gsolve') gBtns.push(h('button', { class: 'btn ghost', onclick: () => { confirm = null; render(); } }, 'Annulla'));
   // un tocco sbagliato si rimedia: si torna indietro di un passo, senza toccare cena e Oscar
   const passo = g.solved ? ['nascondi la soluzione', { solved: false }] : g.accuse ? ['richiudi le accuse', { accuse: false }] : g.round ? [g.round > 1 ? 'torna al giro ' + (g.round - 1) : 'richiudi il giro 1', { round: g.round - 1 }]
-    : g.allarme ? ['togli l’allarme', { allarme: null }] : g.call ? ['annulla la chiamata nello studio', { call: null }] : g.via ? ['ferma l’orologio della villa', { via: null }] : g.task ? ['annulla la missione', { task: null }] : null;
+    : g.allarme ? ['togli l’allarme e la chiamata', { allarme: null, call: null }] : g.call ? ['annulla la chiamata nello studio', { call: null }] : g.via ? ['ferma l’orologio della villa', { via: null }] : g.task ? ['annulla la missione', { task: null }] : null;
   if (passo) gBtns.push(conferma('gindietro', 'Indietro: ' + passo[0], () => { patchGiallo(passo[1]); if (g.solved) togliPunti('giallo'); }),
     conferma('griparti', 'Ricomincia solo il giallo', ricominciaGiallo));
   const accused = new Set(accuse.map(a => a.id));
@@ -689,7 +723,7 @@ function screenRegia() {
       h('span', { class: 'count' }, `${ballots.length} su ${state.people.length} schede`)),
     h('div', { class: 'meter' }, h('i', { style: `width:${state.people.length ? ballots.length / state.people.length * 100 : 0}%` })),
     state.votingOpen && !state.opened && missing.length ? h('p', { class: 'small' }, 'Mancano: ' + missing.join(', ')) : null,
-    !state.votingOpen && !state.opened ? h('button', { class: 'btn', disabled: state.people.length < 2, onclick: () => patch({ votingOpen: true }) }, 'Apri le urne') : null,
+    !state.votingOpen && !state.opened ? conferma('gurne', 'Apri le urne', () => patch({ votingOpen: true, ...(ballots.length ? {} : { urne: Date.now() }) }), 'btn') : null,
     state.votingOpen && !state.opened ? (confirm === 'open'
       ? h('div', { class: 'row' }, h('p', { class: 'sub' }, missing.length ? `Mancano ${missing.length} voti: chi non ha votato non potrà più farlo.` : 'Hanno votato tutti.'),
           h('button', { class: 'btn', onclick: () => { confirm = null;
@@ -699,6 +733,7 @@ function screenRegia() {
             patch({ opened: true, votingOpen: false, ...(manca && l.length ? { presenter: l[Math.floor(Math.random() * l.length)] } : {}) }); go('oscar'); } }, 'Apri le buste'),
           h('button', { class: 'btn ghost', onclick: () => { confirm = null; render(); } }, 'Aspetta'))
       : pulsante({ class: 'btn' }, !ballots.length && 'Non ha ancora votato nessuno.', () => { confirm = 'open'; render(); }, 'Chiudi le urne e apri le buste')) : null,
+    state.votingOpen && !state.opened && confirm !== 'open' ? conferma('grichiudi', 'Richiudi le urne senza aprire le buste', () => patch({ votingOpen: false })) : null,
     h('p', { class: 'small' }, 'Chi presenta la cerimonia'),
     h('div', { class: 'sx', style: 'align-self:flex-start;flex-wrap:wrap' }, [['staffetta', 'Staffetta'], ['fisso', 'Sempre lo stesso'], ['sorteggio', 'A sorte'], ['app', 'Tutti']].map(([v, l]) =>
       h('button', { 'aria-pressed': state.presenterMode === v ? 'true' : 'false', onclick: () => patch({ presenterMode: v }) }, l))),
@@ -1059,13 +1094,8 @@ const REGOLE_ASSASSINO = [
   'Chi è morto non gioca più ma può fare il tifo, e non deve rivelare la parola che aveva.',
   'Vince chi resta vivo per ultimo. Torneo: 1 punto per ogni vittima, 3 a chi vince.'];
 var assAperta = false;
-// due che si fanno fuori nello stesso momento: ognuno riparte dai dati appena letti, così nessuna uccisione si perde
-async function cambiaAssassino(id, f) {
-  try {
-    const ok = await runTransaction(db, async t => { const v = (await t.get(stateRef)).data()?.assassino; if (!v || v.id !== id || v.vince && f !== annullaUltima) return false; t.update(stateRef, { assassino: f(v) }); return true; });
-    salvato(); return ok;
-  } catch (e) { error = 'Non salvato: serve la rete. Riprova tra poco.'; render(); return false; }
-}
+// due che si fanno fuori nello stesso momento: ognuno riparte dai dati appena letti. f dà null se la mossa è già stata fatta
+const cambiaAssassino = (id, f) => transazione(v => { const a = v.assassino; const b = a && a.id === id && f(a); return b ? { assassino: b } : null; });
 function boxAssassino() {
   const a = state.assassino; if (!a) return [];
   const morti = a.morti || []; const vivi = viviA(a); const gioca = a.players.includes(me);
@@ -1077,14 +1107,14 @@ function boxAssassino() {
     out.push(h('div', { class: 'envelope' + (assAperta ? ' current' : '') }, h('h3', {}, 'La tua missione'),
       assAperta ? h('div', {}, h('p', { class: 'sub' }, 'Fai dire a ' + a.bersaglio[k] + ' la parola'), h('p', { class: 'winner' }, '«' + a.parola[k] + '»')) : h('p', { class: 'sub' }, 'Coperta: guardala senza farti vedere.'),
       h('button', { class: 'btn ' + (assAperta ? 'ghost' : ''), onclick: () => { assAperta = !assAperta; render(); } }, assAperta ? 'Copri' : 'Tocca per vedere')));
-    out.push(conferma('assk', a.bersaglio[k] + ' ha detto la parola', () => { assAperta = false; cambiaAssassino(a.id, x => uccidi(x, me)); }, 'btn'));
+    out.push(occupato ? h('p', { class: 'small' }, 'Salvataggio in corso…') : conferma('assk', (assAperta ? a.bersaglio[k] : 'La mia vittima') + ' ha detto la parola', () => { assAperta = false; const vit = a.bersaglio[k]; cambiaAssassino(a.id, x => !x.vince && x.bersaglio[k] === vit && viviA(x).includes(me) && viviA(x).includes(vit) ? uccidi(x, me) : null); }, 'btn'));
   } else if (mioMorto && !a.vince) out.push(h('div', { class: 'envelope current' }, h('h3', {}, 'Sei fuori'),
     h('p', { class: 'sub' }, `Ti ha fatto fuori ${mioMorto.da} con la parola «${mioMorto.parola}». Adesso fai il tifo e non dire niente a nessuno.`)));
   else if (!gioca) out.push(h('p', { class: 'small' }, 'Non sei in questa partita.'));
   if (morti.length) out.push(h('div', { class: 'box' }, h('h3', {}, 'Cimitero'), h('div', { class: 'list' }, morti.map(m => h('div', { class: 'item' },
     h('b', {}, m.chi), h('span', {}, a.vince ? `fatto fuori da ${m.da} con «${m.parola}»` : 'fatto fuori alle ' + new Date(m.t).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })))))));
   out.push(h('details', { class: 'box ricetta' }, h('summary', {}, h('h3', {}, 'Regole')), ...REGOLE_ASSASSINO.map(r => h('p', { class: 'small' }, r)),
-    h('div', { class: 'row' }, morti.length ? conferma('assu', 'Annulla l’ultima uccisione', () => cambiaAssassino(a.id, annullaUltima).then(ok => { if (ok && a.vince) togliPunti('a' + a.id); })) : null,
+    h('div', { class: 'row' }, morti.length ? conferma('assu', 'Annulla l’ultima uccisione', () => cambiaAssassino(a.id, x => (x.morti || []).length === morti.length ? annullaUltima(x) : null).then(ok => { if (ok && a.vince) togliPunti('a' + a.id); })) : null,
       conferma('assx', 'Chiudi la partita', () => { if (morti.length) segnaPunti('a' + a.id, 'Parola assassina', puntiAssassino(a)); setCampo('assassino', null); }))));
   return out;
 }
@@ -1341,7 +1371,8 @@ for (const e of ['pointerup', 'pointercancel']) addEventListener(e, () => setTim
 // il tocco è arrivato a segno: da qui le scritture del pulsante ridisegnano subito
 addEventListener('click', () => { premuto = 0; if (inAttesa) setTimeout(() => { if (inAttesa) { inAttesa = false; render(); } }, 0); }, true);
 // menu a tendina aperto: si ridisegna dopo la scelta
-addEventListener('focusout', e => { if (e.target.tagName === 'SELECT' && inAttesa) setTimeout(() => { if (inAttesa) { inAttesa = false; render(); } }, 0); }, true);
+addEventListener('focusout', e => { if (e.target.tagName === 'SELECT' && inAttesa) setTimeout(() => { if (inAttesa) { inAttesa = false; ridisegna(); } }, 0); }, true);
+let attesaMenu = null;
 // doppio tocco: se sotto il dito è comparso un altro pulsante, il secondo tocco non vale (se no salta le conferme)
 let ultimoClic = { t: 0 };
 addEventListener('click', e => {
@@ -1351,7 +1382,7 @@ addEventListener('click', e => {
   ultimoClic = { t: Date.now(), x: e.clientX, y: e.clientY, testo };
 }, true);
 function ridisegna() {
-  if (document.activeElement?.tagName === 'SELECT') { inAttesa = true; return; }
+  if (document.activeElement?.tagName === 'SELECT') { inAttesa = true; if (!attesaMenu) attesaMenu = setTimeout(() => { attesaMenu = null; if (document.activeElement?.tagName === 'SELECT') document.activeElement.blur(); }, 15000); return; }
   if (premuto && Date.now() - premuto < 1500) { inAttesa = true; return; } render(); }
 // quello che stavi facendo resta com'è: ricette aperte, testo a metà, telefonata in ascolto
 function conserva(app, nuovi) {
@@ -1495,6 +1526,7 @@ setInterval(() => {
   const g = state.giallo; schermoAcceso(mosseAttive(g)); if (!mosseAttive(g)) { document.getElementById('mossa')?.remove(); return; }
   const box = document.getElementById('mosse-box'); const id = mioIdMosse();
   if (box && id) box.replaceWith(boxMosse(id));
+  const reg = document.getElementById('ora-regia'); if (reg) reg.textContent = 'Orologio della villa: ' + oraVilla(g) + ' · riparti da capo';
   showMossa();
 }, 2000);
 // avviso privato al colpevole durante l'aperitivo: non gli dice ancora che è il colpevole
@@ -1604,8 +1636,8 @@ function showTelefonata() {
       const au = new Audio('./telefonate/' + t.id + '.mp3'); au.play().catch(() => {});
       ev.target.replaceWith(h('p', { style: 'font-size:17px;line-height:1.5;text-align:left' }, '«' + genere(t.text, x.sesso, c.id) + '»'),
         h('button', { class: 'btn big', onclick: () => { au.pause(); chiudi(); } }, 'Riaggancia')); } }, t.uscita ? 'Chiama ' + t.from.split(' ')[0] : 'Rispondi'));
-  const el = h('div', { id: 'telefonata', role: 'alertdialog', style: 'position:fixed;inset:0;z-index:48;background:#171C36;display:flex;align-items:center;justify-content:center;overflow:auto;padding:calc(24px + env(safe-area-inset-top,0px)) max(20px, env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) max(20px, env(safe-area-inset-left,0px))' },
-    h('div', { class: 'wrap reveal', style: 'text-align:center;gap:16px' },
+  const el = h('div', { id: 'telefonata', role: 'alertdialog', style: 'position:fixed;inset:0;z-index:48;background:#171C36;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:calc(24px + env(safe-area-inset-top,0px)) max(20px, env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) max(20px, env(safe-area-inset-left,0px))' },
+    h('div', { class: 'wrap reveal', style: 'text-align:center;gap:16px;margin:auto 0' },
       h('p', { class: 'eyebrow' }, t.uscita ? 'Solo per te · chiami tu' : 'Solo per te · chiamata in arrivo'),
       h('h1', {}, t.from.split(' ').slice(0, -1).join(' ') + ' ', h('em', {}, t.from.split(' ').slice(-1)[0])),
       h('p', { class: 'sub' }, t.uscita ? genere(t.nota, x.sesso, c.id) + ' Poi decidi tu se farla sentire agli altri.' : t.role + '. Rispondi: poi decidi tu se farla sentire agli altri.'), testo));
@@ -1621,7 +1653,7 @@ function showCall() {
     h('div', { class: 'wrap reveal', style: 'text-align:center;gap:20px' },
       h('p', { class: 'eyebrow' }, 'Solo per te · Villa Ferraris'),
       h('h1', {}, 'Ti chiamano ', h('em', {}, 'nello studio')),
-      h('p', { style: 'font-size:19px;line-height:1.5' }, GIALLO.ottavio.call),
+      h('p', { style: 'font-size:19px;line-height:1.5' }, state.sesso[me] === 'F' ? GIALLO.ottavio.call.replace(/\bda solo\b/g, 'da sola') : GIALLO.ottavio.call),
       h('button', { class: 'btn big', onclick: () => { save('call', String(g.call.at)); document.getElementById('chiamata')?.remove(); go('giallo'); } }, 'Ci vado')));
   document.body.append(el);
   try { navigator.vibrate && navigator.vibrate([400, 150, 400, 150, 400]); } catch {}
