@@ -800,7 +800,7 @@ function screenPartita() {
     h('div', { class: 'box' }, h('h3', {}, '1. A cosa avete giocato'),
       h('div', { class: 'opzioni' }, GIOCHI_TAVOLO.map(x => h('button', { class: 'nominee', 'aria-pressed': p.gioco === x.id ? 'true' : 'false', onclick: () => { p.gioco = x.id; avvisoPartita = ''; render(); } },
         h('b', {}, x.id), h('small', {}, x.nota))))),
-    h('div', { class: 'box' }, h('h3', {}, '2. Chi ha giocato'), h('p', { class: 'small' }, p.giocatori.length + ' selezionati.'), nomi('giocatori', state.people)),
+    h('div', { class: 'box' }, h('h3', {}, '2. Chi ha giocato'), h('p', { class: 'small' }, p.giocatori.length + (p.giocatori.length === 1 ? ' selezionato.' : ' selezionati.')), nomi('giocatori', state.people)),
     h('div', { class: 'box' }, h('h3', {}, '3. Chi ha vinto'), info ? h('p', { class: 'small' }, info.nota) : null, nomi('vincitori', state.people)),
     avvisoPartita ? h('p', { class: 'warn', role: 'alert' }, avvisoPartita) : null,
     h('div', { class: 'row' }, h('button', { class: 'btn ghost', style: 'flex:1', onclick: () => { partita = null; avvisoPartita = ''; render(); } }, 'Annulla'),
