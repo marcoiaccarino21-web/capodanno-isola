@@ -2,7 +2,7 @@
 
 export const MENUS = [
   { id: 'antipasto-primo', country: 'Spagna e Grecia', course: 'Antipasto e primo', dish: 'Un antipasto spagnolo e un primo greco: li scegliete voi tra tre proposte ciascuno' },
-  { id: 'secondo-dolce',   country: 'India e Francia', course: 'Secondo e dolce',   dish: 'Un secondo indiano e un dolce francese: li scegliete voi tra tre proposte ciascuno' }
+  { id: 'secondo-dolce',   country: 'India e Francia', course: 'Secondo e dolce',   dish: 'Un secondo indiano e un dolce francese: li scegliete voi tra le proposte' }
 ];
 
 // Le 4 portate: ogni squadra, dopo il sorteggio, sceglie un piatto per ciascuna delle sue due portate.
@@ -13,7 +13,7 @@ export const PORTATE = [
   { id: 'dolce',     menu: 'secondo-dolce',   label: 'Dolce',     country: 'Francia' }
 ];
 
-// Un solo forno in casa: lo usano solo kritharaki e tarte tatin (forno: true).
+// Un solo forno in casa: lo usano solo kritharaki, tarte tatin e macarons (forno: true).
 export const DISHES = [
   { id: 'pancontomate', menu: 'antipasto-primo', slot: 'antipasto', country: 'Spagna', label: 'Pan con tomate e jamón', desc: 'Pane tostato strofinato con aglio e pomodoro, olio e prosciutto crudo. Il più veloce: 20 minuti.' },
   { id: 'bravas',       menu: 'antipasto-primo', slot: 'antipasto', country: 'Spagna', label: 'Patatas bravas con alioli', desc: 'Patate a cubetti croccanti con salsa piccante al pimentón e maionese all’aglio. In padella.' },
@@ -24,7 +24,8 @@ export const DISHES = [
   { id: 'chana',        menu: 'secondo-dolce', slot: 'secondo', country: 'India',  label: 'Chana masala con riso basmati', desc: 'Ceci in salsa di pomodoro speziata, vegetariano. Il più semplice, 45 minuti.' },
   { id: 'crepes',       menu: 'secondo-dolce', slot: 'dolce', country: 'Francia', label: 'Crêpes', desc: 'Con crema spalmabile o zucchero e limone, fatte al momento. 1 ora più mezz’ora di riposo.' },
   { id: 'mousse',       menu: 'secondo-dolce', slot: 'dolce', country: 'Francia', label: 'Mousse au chocolat', desc: 'Solo cioccolato fondente, uova e zucchero. 30 minuti di lavoro, ma almeno 3 ore in frigo: va fatta per prima.' },
-  { id: 'tatin',        menu: 'secondo-dolce', slot: 'dolce', country: 'Francia', label: 'Tarte tatin', forno: true, desc: 'Torta di mele caramellate rovesciata, con la pasta sfoglia. Usa il forno per 30 minuti.' }
+  { id: 'tatin',        menu: 'secondo-dolce', slot: 'dolce', country: 'Francia', label: 'Tarte tatin', forno: true, desc: 'Torta di mele caramellate rovesciata, con la pasta sfoglia. Usa il forno per 30 minuti.' },
+  { id: 'macarons',     menu: 'secondo-dolce', slot: 'dolce', country: 'Francia', label: 'Macarons al cioccolato bianco', forno: true, desc: 'Gusci di mandorle con ganache al cioccolato bianco, 24 pezzi. Si fanno nel primo pomeriggio: farciti, devono stare 6 ore in frigo.' }
 ];
 export const dishById = id => DISHES.find(d => d.id === id);
 // Piatti scelti (scelte = { antipasto: id, ... }); con una portata non ancora scelta restano tutte le proposte di quella portata.
@@ -41,7 +42,9 @@ export const SPESA = {
   chana: [['Ceci aro, latta 400 g', '4 (0,69 € + IVA l’una)'], ['Riso basmati PRINCIPE 1 kg', '1 (4,55 € + IVA)'], ['Pomodori pelati MUTTI 800 g', '1 (2,09 € + IVA)'], ['Cipolle rosse di Medicina, rete 1 kg', '1 (1,59 € + IVA)'], ['Aglio', 'dalla spesa comune (Eurospin)'], ['Zenzero fresco', '1 radice, reparto frutta e verdura (4,39 €/kg + IVA)'], ['Garam masala', 'da casa o supermercato: alla Metro non c’è'], ['Cumino', 'da casa (alla Metro solo busta da 1 kg, 16,49 €)'], ['Curcuma', 'da casa (alla Metro barattolo da 420 g, 6,69 €)'], ['Peperoncino in polvere', 'da casa'], ['Limoni di Siracusa IGP, rete 1 kg', '1 (2,29 € + IVA)'], ['Coriandolo fresco, vassoio 30 g', '1 (1,29 € + IVA)'], ['Yogurt bianco VIPITENO 2 x 125 g', '1 (0,85 € + IVA), per servire'], ['Olio di semi di girasole aro 1 l', '1 (1,89 € + IVA)']],
   crepes: [['Uova L’uovo del Podere, 6 pezzi', '1 (1,89 € + IVA): ne servono 3'], ['Farina 00', '260 g, dalla spesa comune'], ['Latte', '520 ml, dalla spesa comune'], ['Burro', 'qualche noce, dalla spesa comune'], ['Zucchero', 'da casa'], ['Crema spalmabile nutella, vaso 750 g', '1 (6,05 € + IVA)'], ['Limoni di Siracusa IGP, rete 1 kg', '1 (2,29 € + IVA)']],
   mousse: [['Cioccolato fondente', '225 g: alla Metro solo da 800 g in su (gocce METRO Chef 800 g, 10,09 € + IVA), meglio 2-3 tavolette al supermercato'], ['Uova L’uovo del Podere, 6 pezzi', '1 (1,89 € + IVA): ne servono 5, freschissime'], ['Zucchero', 'da casa'], ['Burro', '25 g, dalla spesa comune']],
-  tatin: [['Mele Golden Val di Non DOP, minicollo 2,3 kg', '1 (6,15 € + IVA): ne servono 6-7'], ['Zucchero', 'da casa'], ['Burro', '75 g, dalla spesa comune'], ['Pasta sfoglia rotonda aro 230 g', '1 (1,09 € + IVA)'], ['Cannella in polvere', 'da casa, facoltativa'], ['Limoni di Siracusa IGP, rete 1 kg', '1 (2,29 € + IVA)'], ['Gelato alla vaniglia G7 1,1 kg', '1 (6,99 € + IVA)']]
+  tatin: [['Mele Golden Val di Non DOP, minicollo 2,3 kg', '1 (6,15 € + IVA): ne servono 6-7'], ['Zucchero', 'da casa'], ['Burro', '75 g, dalla spesa comune'], ['Pasta sfoglia rotonda aro 230 g', '1 (1,09 € + IVA)'], ['Cannella in polvere', 'da casa, facoltativa'], ['Limoni di Siracusa IGP, rete 1 kg', '1 (2,29 € + IVA)'], ['Gelato alla vaniglia G7 1,1 kg', '1 (6,99 € + IVA)']],
+  // macarons: disponibilità e prezzi alla Metro non verificati. Le quantità bastano anche per la ricetta base di GialloZafferano
+  macarons: [['Farina di mandorle finissima', '125 g (prendine 200). Se non c’è: mandorle pelate da frullare con lo zucchero a velo'], ['Zucchero a velo', '125 g (1 busta)'], ['Cioccolato bianco', '180 g (2 tavolette da 100 g)'], ['Panna fresca liquida', '90 ml (1 da 200 ml)'], ['Uova L’uovo del Podere, 6 pezzi', '1 (1,89 € + IVA): servono 2 albumi, 3 se ne rompete uno'], ['Zucchero semolato', '50 g, dalla spesa comune'], ['Burro', '12 g, dalla spesa comune'], ['Vanillina o bacca di vaniglia', '1, facoltativa'], ['Colorante alimentare in gel o polvere', '1, facoltativo (non liquido)'], ['Carta forno', '1 rotolo'], ['Sac à poche usa e getta', '1 conf., oppure sacchetti da freezer con l’angolo tagliato']]
 };
 
 // Spesa comune alla Metro il 30 mattina, prima del sorteggio (da lista-spesa-isola-30-12.md). Spunte condivise tra tutti i telefoni.
@@ -235,6 +238,17 @@ export const RICETTE = {
     'Sistema i quarti di mela in piedi, stretti, sopra il caramello. Cuoci 10 minuti sul fuoco, finché le mele iniziano ad ammorbidirsi. Spolvera di cannella se vi piace.',
     'Copri con la sfoglia, rimbocca i bordi dentro la teglia e bucherellala. Forno a 190 °C per 25-30 minuti, finché è dorata.',
     'Lasciala riposare 5 minuti, poi rovesciala su un piatto grande con un colpo deciso (attenzione al caramello bollente). Servila tiepida con gelato o panna.'] },
+  // gusci: blog.giallozafferano.it/ifornellidirosa/macarons-facili-e-veloci (meringa senza termometro); ganache e riposo: ricette.giallozafferano.it/Macarons.html
+  macarons: { portata: 'Dolce', tempo: '2 ore e mezza, più 6 ore in frigo', passi: [
+    'Si comincia appena tornati dal pranzo, non alle 17:30: per mangiarli alle 22 vanno farciti e in frigo entro le 16. Così il forno è libero anche per i kritharaki.',
+    'Ganache, per prima: trita 180 g di cioccolato bianco. Scalda 90 ml di panna (con la vaniglia, se c’è) finché sta per bollire, versala sul cioccolato in tre volte mescolando, poi unisci 12 g di burro morbido. Pellicola a contatto e in frigo, finché è densa.',
+    'Frulla insieme 100 g di farina di mandorle e 120 g di zucchero a velo, pochi secondi, poi setaccia due volte.',
+    'Monta 2 albumi a temperatura ambiente (circa 70 g) con un pizzico di sale. Aggiungi 50 g di zucchero semolato in tre volte e continua finché la meringa è lucida e ferma. Il colorante va messo adesso.',
+    'Unisci le polveri con la spatola, dal basso verso l’alto. Poi schiaccia l’impasto contro la ciotola finché è liscio e cade dalla spatola a nastro, lento. Fermati lì: se diventa liquido i gusci si allargano.',
+    'Con la sac à poche fai 48 dischetti da 3-4 cm sulla carta forno, distanziati. Batti la teglia sul tavolo per togliere le bolle.',
+    'Lasciali asciugare almeno 30 minuti, finché toccandoli non si appiccicano al dito. Non saltare questo passaggio, se no si crepano.',
+    'Forno statico già caldo a 150 °C, 15 minuti, una teglia alla volta. Falli raffreddare del tutto prima di staccarli.',
+    'Farcisci metà dei gusci con la ganache e chiudili con gli altri. In frigo, coperti, almeno 6 ore. Vengono circa 24 macarons, 4 a testa per 6.'] },
   crepes: { portata: 'Dolce', tempo: '1 ora, più 30 minuti di riposo dell’impasto', passi: [
     'Impasto, almeno mezz’ora prima: sbatti 3 uova con 260 g di farina, poi aggiungi 520 ml di latte a filo sbattendo finché è liscio. Unisci 1 cucchiaio e mezzo di zucchero, un pizzico di sale e 25 g di burro fuso. In frigo per 30 minuti.',
     'Scalda bene una padella antiaderente da 24 cm e ungila con un velo di burro, passato con la carta da cucina.',
