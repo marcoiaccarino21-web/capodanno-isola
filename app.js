@@ -83,7 +83,7 @@ function h(tag, attrs, ...kids) {
   for (const kid of kids.flat()) { if (kid == null || kid === false) continue; el.append(kid.nodeType ? kid : document.createTextNode(String(kid))); }
   return el;
 }
-const go = t => { tab = t; confirm = null; flow = null; error = ''; render(); window.scrollTo(0, 0); };
+const go = t => { tab = t; confirm = null; flow = null; error = ''; partitaSalvata = ''; render(); window.scrollTo(0, 0); };
 const myBallot = () => me && ballots.find(b => b.id === slug(me));
 
 /* ---------- schermate ---------- */
@@ -780,22 +780,31 @@ const GIOCHI_TAVOLO = [
 const PUNTI_VITTORIA = 3;
 var partita = null; // { gioco, giocatori: [], vincitori: [] }
 var storicoAperto = false;
+var avvisoPartita = '', partitaSalvata = '';
 function screenPartita() {
   const p = partita; const info = GIOCHI_TAVOLO.find(x => x.id === p.gioco);
-  const tocca = (lista, n) => { p[lista] = p[lista].includes(n) ? p[lista].filter(x => x !== n) : [...p[lista], n]; if (lista === 'giocatori') p.vincitori = p.vincitori.filter(x => p.giocatori.includes(x)); render(); };
+  const tocca = (lista, n) => { p[lista] = p[lista].includes(n) ? p[lista].filter(x => x !== n) : [...p[lista], n]; if (lista === 'giocatori') p.vincitori = p.vincitori.filter(x => p.giocatori.includes(x));
+    else if (p.vincitori.includes(n) && !p.giocatori.includes(n)) p.giocatori = [...p.giocatori, n]; // chi vince ha anche giocato
+    avvisoPartita = ''; render(); };
   const nomi = (lista, chi) => h('div', { class: 'names' }, chi.map(n => h('button', { class: 'nominee', 'aria-pressed': p[lista].includes(n) ? 'true' : 'false', onclick: () => tocca(lista, n) }, h('span', {}, (p[lista].includes(n) ? '✓ ' : '') + n))));
-  const ok = p.gioco && p.giocatori.length >= 2 && p.vincitori.length >= 1 && p.vincitori.length < p.giocatori.length && me;
+  const manca = [!me && 'scegli chi sei', !p.gioco && 'tocca il gioco (punto 1)', p.giocatori.length < 2 && 'segna almeno 2 giocatori (punto 2)', !p.vincitori.length && 'segna chi ha vinto (punto 3)'].filter(Boolean);
+  const salva = () => {
+    if (manca.length) { avvisoPartita = 'Per salvare manca ancora: ' + manca.join(', ') + '.'; render(); return; }
+    const q = partita; partita = null; avvisoPartita = ''; error = ''; storicoAperto = true; partitaSalvata = `Partita salvata: ${q.gioco}, vince ${q.vincitori.join(', ')}.`;
+    updateDoc(stateRef, { ['torneo.man.' + Date.now()]: { gioco: q.gioco, chi: q.vincitori, pt: PUNTI_VITTORIA, giocatori: q.giocatori, da: me } })
+      .catch(e => { partitaSalvata = ''; partita = q; avvisoPartita = 'Partita non salvata (' + e.code + '). Controlla la connessione e riprova.'; render(); });
+    render();
+  };
   return [h('div', { class: 'box' }, h('h3', {}, 'Torneo · Campione di Isola'), h('h2', {}, 'Registra una partita'),
       h('p', { class: 'sub' }, `Chi vince prende ${PUNTI_VITTORIA} punti a testa nel torneo.`)),
     h('div', { class: 'box' }, h('h3', {}, '1. A cosa avete giocato'),
-      h('div', { class: 'opzioni' }, GIOCHI_TAVOLO.map(x => h('button', { class: 'nominee', 'aria-pressed': p.gioco === x.id ? 'true' : 'false', onclick: () => { p.gioco = x.id; render(); } },
+      h('div', { class: 'opzioni' }, GIOCHI_TAVOLO.map(x => h('button', { class: 'nominee', 'aria-pressed': p.gioco === x.id ? 'true' : 'false', onclick: () => { p.gioco = x.id; avvisoPartita = ''; render(); } },
         h('b', {}, x.id), h('small', {}, x.nota))))),
     h('div', { class: 'box' }, h('h3', {}, '2. Chi ha giocato'), h('p', { class: 'small' }, p.giocatori.length + ' selezionati.'), nomi('giocatori', state.people)),
-    p.giocatori.length >= 2 ? h('div', { class: 'box' }, h('h3', {}, '3. Chi ha vinto'), info ? h('p', { class: 'small' }, info.nota) : null, nomi('vincitori', p.giocatori)) : null,
-    h('div', { class: 'row' }, h('button', { class: 'btn ghost', style: 'flex:1', onclick: () => { partita = null; render(); } }, 'Annulla'),
-      h('button', { class: 'btn', style: 'flex:2', disabled: !ok || null, onclick: () => { const q = partita; partita = null;
-        updateDoc(stateRef, { ['torneo.man.' + Date.now()]: { gioco: q.gioco, chi: q.vincitori, pt: PUNTI_VITTORIA, giocatori: q.giocatori, da: me } }).catch(e => { error = 'Partita non salvata (' + e.code + ').'; render(); });
-        render(); } }, 'Salva la partita'))];
+    h('div', { class: 'box' }, h('h3', {}, '3. Chi ha vinto'), info ? h('p', { class: 'small' }, info.nota) : null, nomi('vincitori', state.people)),
+    avvisoPartita ? h('p', { class: 'warn', role: 'alert' }, avvisoPartita) : null,
+    h('div', { class: 'row' }, h('button', { class: 'btn ghost', style: 'flex:1', onclick: () => { partita = null; avvisoPartita = ''; render(); } }, 'Annulla'),
+      h('button', { class: 'btn', style: 'flex:2', onclick: salva }, 'Salva la partita'))];
 }
 function boxTorneo() {
   const rows = classifica(state.torneo, state.people); const top = rows.length ? rows[0][1] : 0;
@@ -803,7 +812,8 @@ function boxTorneo() {
     h('p', { class: 'small' }, `Punti automatici da impostore (1 a chi vota giusto, 3 all’impostore che la fa franca), parola assassina (1 per vittima, 3 a chi vince), lupus (2 a chi vince, +1 se è vivo), parole vietate (2 a chi vince) e giallo (2 a chi accusa il colpevole, 3 al primo, 4 al colpevole se lo scopre meno di metà). Bang!, Exploding Kittens e That’s Not a Hat: ${PUNTI_VITTORIA} a chi vince, li registrate voi. Il Barcellona non conta. Chi è primo il 1° gennaio vince l’Oscar.`),
     ...rows.map(([n, k], i) => h('div', {}, h('span', { class: n === me ? 'mine' : null }, (i + 1) + '. ' + n), h('span', { class: 'count' }, k + (k === 1 ? ' punto' : ' punti')),
       h('div', { class: 'bar' }, h('i', { style: `width:${top ? Math.max(0, k) / top * 100 : 0}%` })))))];
-  out.push(h('button', { class: 'btn', onclick: () => { partita = { gioco: null, giocatori: [], vincitori: [] }; render(); } }, 'Registra una partita'));
+  out.push(h('button', { class: 'btn', onclick: () => { partitaSalvata = ''; partita = { gioco: null, giocatori: [], vincitori: [] }; render(); } }, 'Registra una partita'));
+  if (partitaSalvata) out.push(h('p', { class: 'small', role: 'status' }, partitaSalvata));
   const man = Object.entries(state.torneo?.man || {}).filter(([, m]) => m).sort((a, b) => b[0] - a[0]);
   const auto = Object.values(state.torneo?.auto || {});
   const ora = t => new Date(+t).toLocaleString('it-IT', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
