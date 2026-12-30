@@ -1,5 +1,5 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
-import { getFirestore, doc, collection, onSnapshot, setDoc, updateDoc, deleteDoc, getDocs } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import { getFirestore, doc, collection, onSnapshot, setDoc as setDocFb, updateDoc as updateDocFb, runTransaction, deleteDoc, getDocs } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { firebaseConfig, ADMIN_PIN } from './config.js';
 import { MENUS, PORTATE, chosenDishes, COMUNE, CATEGORIES, DISHES, SPESA, RICETTE, dishById, slug, draw, menuById, teamOf, teamLabel, nominees, activeCategories, spoglioCategories, detectives, tally, nominations, assignCharacters } from './logic.js';
 import { GIALLO, femminile, RIF_F } from './giallo.js';
@@ -32,16 +32,45 @@ function load(k, store = localStorage) { try { return store.getItem('capo:' + k)
 function save(k, v, store = localStorage) { try { v == null ? store.removeItem('capo:' + k) : store.setItem('capo:' + k, v); } catch {} }
 
 /* ---------- firebase ---------- */
+// senza rete Firestore non dà errore: tiene la scrittura in attesa. Se passa troppo tempo lo diciamo, così nessuno chiude l'app credendo di aver salvato
+const inInvio = new Map(); let nInvio = 0;
+function traccia(p) {
+  const k = ++nInvio; inInvio.set(k, Date.now()); const via = () => { inInvio.delete(k); mostraRete(); };
+  p.then(via, via); setTimeout(mostraRete, 5000); return p;
+}
+const setDoc = (...a) => traccia(setDocFb(...a));
+const updateDoc = (...a) => traccia(updateDocFb(...a));
+function mostraRete() {
+  const fermo = [...inInvio.values()].some(t => Date.now() - t >= 4900); const old = document.getElementById('rete');
+  if (!fermo) { old?.remove(); return; }
+  if (!old) document.body.append(h('p', { id: 'rete', role: 'status' }, 'Senza rete: le ultime modifiche non sono ancora partite. Tieni aperta l’app, si inviano da sole.'));
+}
+// avviso sempre in vista sopra la barra in basso, a qualunque altezza della pagina
+function mostraAvviso() {
+  const old = document.getElementById('avviso'); if (!error) { old?.remove(); return; }
+  if (old) { if (old.textContent !== error) old.textContent = error; return; }
+  document.body.append(h('p', { id: 'avviso', class: 'warn', role: 'alert', onclick: () => { error = ''; mostraAvviso(); } }, error));
+}
+const salvato = () => { if (error) { error = ''; mostraAvviso(); } };
+// pulsante non ancora pronto: si può toccare e dice cosa manca
+let timerMotivo = null;
+function spiegaPerche(msg) { error = msg; mostraAvviso(); clearTimeout(timerMotivo); timerMotivo = setTimeout(() => { if (error === msg) salvato(); }, 5000); }
+const pulsante = (attrs, manca, azione, testo) => h('button', { ...attrs, class: attrs.class + (manca ? ' spento' : ''), onclick: manca ? () => spiegaPerche(manca) : azione }, testo);
+const elenco = l => l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' e ' + l.at(-1);
+const SENZA_RETE = 'Senza rete: riprovo da solo appena torna.';
 const configured = !Object.values(firebaseConfig).some(v => String(v).includes('INCOLLA'));
 let db = null, stateRef = null;
 if (configured) {
   db = getFirestore(initializeApp(firebaseConfig));
   stateRef = doc(db, 'capodanno', 'stato');
   onSnapshot(stateRef, snap => {
+    // senza rete il primo dato arriva vuoto: non vuol dire che la lista è vuota, quindi non si dimentica chi sei
+    if (!snap.exists() && snap.metadata?.fromCache) { error = SENZA_RETE; render(); return; }
+    if (error === SENZA_RETE) error = '';
     const v = snap.exists() ? snap.data() : {};
     state = { people: v.people || [], teams: v.teams || [], sesso: v.sesso || {}, votingOpen: !!v.votingOpen, opened: !!v.opened, revealed: v.revealed || [], nominated: v.nominated || [], revealedAt: v.revealedAt || {}, presenter: v.presenter || null, presenterMode: v.presenterMode || 'staffetta', giallo: { ...NO_GIALLO, ...(v.giallo || {}) }, tavola: v.tavola || null, gioco: v.gioco || null, assassino: v.assassino || null, torneo: v.torneo || {}, scelte: v.scelte || {}, spesa: v.spesa || {}, presenze: v.presenze || {} };
-    loaded = true;
-    if (me && !state.people.includes(me)) { me = null; save('me', null); if (tab !== 'regia') tab = 'chi'; }
+    loaded = true; rimandaPartite();
+    if (me && state.people.length && !state.people.includes(me)) { me = null; save('me', null); if (tab !== 'regia') tab = 'chi'; }
     ridisegna();
   }, e => { error = 'Non riesco a leggere i dati: controlla le regole di Firestore. (' + e.code + ')'; render(); });
   onSnapshot(collection(db, 'ballots'), snap => {
@@ -54,19 +83,19 @@ if (configured) {
   }, () => {});
 }
 async function patch(p) {
-  try { await setDoc(stateRef, p, { merge: true }); error = ''; }
+  try { await setDoc(stateRef, p, { merge: true }); salvato(); }
   catch (e) { error = 'Salvataggio non riuscito (' + e.code + '). Controlla la connessione e riprova.'; render(); }
 }
 
 // giallo: si scrive solo quello che cambia. Così un telefono rimasto senza rete non riporta indietro il giro quando si ricollega
 async function patchGiallo(campi) {
-  try { await updateDoc(stateRef, Object.fromEntries(Object.entries(campi).map(([k, v]) => ['giallo.' + k, v]))); error = ''; }
+  try { await updateDoc(stateRef, Object.fromEntries(Object.entries(campi).map(([k, v]) => ['giallo.' + k, v]))); salvato(); }
   catch (e) { error = 'Salvataggio non riuscito (' + e.code + '). Controlla la connessione e riprova.'; render(); }
 }
 
 // scelta dei piatti: un campo per portata, così due squadre che scelgono insieme non si sovrascrivono
 async function scegli(portata, id) {
-  try { await updateDoc(stateRef, { ['scelte.' + portata]: id }); error = ''; }
+  try { await updateDoc(stateRef, { ['scelte.' + portata]: id }); salvato(); }
   catch (e) { error = 'Salvataggio non riuscito (' + e.code + '). Controlla la connessione e riprova.'; render(); }
 }
 const azzeraScelte = () => updateDoc(stateRef, { scelte: {} }).catch(() => {});
@@ -83,7 +112,14 @@ function h(tag, attrs, ...kids) {
   for (const kid of kids.flat()) { if (kid == null || kid === false) continue; el.append(kid.nodeType ? kid : document.createTextNode(String(kid))); }
   return el;
 }
-const go = t => { tab = t; confirm = null; flow = null; error = ''; partitaSalvata = ''; render(); window.scrollTo(0, 0); };
+const go = t => { tab = t; confirm = null; error = ''; partitaSalvata = ''; render(); window.scrollTo(0, 0); };
+// il voto a metà resta anche se cambi scheda o si ricarica l'app
+let votoLetto = '';
+function ricordaVoto() { if (me && votoLetto === me) save('voto', flow ? JSON.stringify({ chi: me, flow }) : null); }
+function riprendiVoto() {
+  if (!me || votoLetto === me) return; votoLetto = me; flow = null;
+  try { const v = JSON.parse(load('voto') || 'null'); if (v && v.chi === me && v.flow?.votes) flow = v.flow; } catch {}
+}
 const myBallot = () => me && ballots.find(b => b.id === slug(me));
 
 /* ---------- schermate ---------- */
@@ -99,7 +135,7 @@ function screenChi() {
 // spunte della spesa condivise tra tutti i telefoni: un campo per voce, così due persone che spuntano insieme non si sovrascrivono
 async function spunta(k, v) {
   state.spesa = { ...state.spesa, [k]: v }; render();
-  try { await updateDoc(stateRef, { ['spesa.' + k]: v }); error = ''; }
+  try { await updateDoc(stateRef, { ['spesa.' + k]: v }); salvato(); }
   catch (e) { error = 'Salvataggio non riuscito (' + e.code + '). Controlla la connessione e riprova.'; render(); }
 }
 const vocePresa = k => !!state.spesa[k];
@@ -169,10 +205,11 @@ function boxScelta(p) {
   const scelto = dishById(state.scelte[p.id]);
   const opzioni = DISHES.filter(d => d.slot === p.id);
   const altro = scelto && scelto.forno ? DISHES.find(d => d.forno && d.id !== scelto.id && state.scelte[d.slot] === d.id) : null;
-  if (scelto && scegliendo !== p.id) return h('div', { class: 'box' }, h('h3', {}, p.label + ' · ' + p.country), h('p', { class: 'big-dish', style: 'font-size:24px' }, scelto.label),
+  const bloccato = state.votingOpen || state.opened;
+  if (scelto && (bloccato || scegliendo !== p.id)) return h('div', { class: 'box' }, h('h3', {}, p.label + ' · ' + p.country), h('p', { class: 'big-dish', style: 'font-size:24px' }, scelto.label),
     h('p', { class: 'sub' }, scelto.desc),
     altro ? h('p', { class: 'small' }, 'Il forno è uno solo e lo usa anche l’altra squadra (' + altro.label + '): mettetevi d’accordo sugli orari.') : null,
-    state.votingOpen ? null : h('button', { class: 'btn ghost', onclick: () => { scegliendo = p.id; render(); } }, 'Cambia piatto'));
+    bloccato ? null : h('button', { class: 'btn ghost', onclick: () => { scegliendo = p.id; render(); } }, 'Cambia piatto'));
   return h('div', { class: 'box gold' }, h('h3', {}, p.label + ' · ' + p.country), h('h2', {}, 'Scegliete il piatto'),
     h('p', { class: 'sub' }, 'Decidete insieme: la scelta vale per tutta la squadra e la vedono tutti i compagni.'),
     h('div', { class: 'opzioni' }, opzioni.map(d => h('button', { class: 'nominee', 'data-k': 's' + p.id + ':' + d.id, 'aria-pressed': scelto && scelto.id === d.id ? 'true' : 'false', onclick: () => { scegliendo = null; scegli(p.id, d.id); } },
@@ -215,7 +252,9 @@ function screenSquadra() {
 }
 
 function screenOscar() {
-  const cats = activeCategories(state);
+  const cats = activeCategories(state); riprendiVoto();
+  if (myBallot() || (!state.votingOpen && !state.opened)) flow = null;
+  if (state.opened && flow) { flow = null; error = 'Le urne sono state chiuse prima che imbucassi la scheda: il tuo voto non conta.'; }
   if (state.opened) return screenSpoglio(spoglioCategories(state));
   if (!state.votingOpen) return [h('div', { class: 'box' }, h('h3', {}, 'Gli Oscar del Capodanno'), h('h2', {}, 'Le urne sono chiuse'),
     h('p', { class: 'sub' }, 'Si vota il 1° gennaio. Le categorie:'),
@@ -234,7 +273,7 @@ function screenOscar() {
         onclick: () => { flow.votes[c.id] = n.value; render(); } }, n.label, n.sub ? h('small', {}, n.sub) : null))),
       h('div', { class: 'row' },
         h('button', { class: 'btn ghost', style: 'flex:1', onclick: () => { if (flow.i === 0) flow = null; else flow.i--; render(); } }, 'Indietro'),
-        h('button', { class: 'btn', style: 'flex:2', disabled: !pick, onclick: () => { flow.i++; render(); window.scrollTo(0, 0); } }, flow.i === cats.length - 1 ? 'Rivedi la scheda' : 'Avanti'))];
+        pulsante({ class: 'btn', style: 'flex:2' }, !pick && 'Tocca un nome per andare avanti.', () => { flow.i++; error = ''; render(); window.scrollTo(0, 0); }, flow.i === cats.length - 1 ? 'Rivedi la scheda' : 'Avanti'))];
   }
   return [h('div', { class: 'box' }, h('h3', {}, 'La tua scheda'), h('h2', {}, 'Tutto giusto?'),
     h('div', { class: 'summary' }, cats.map(c => h('div', {}, h('span', { class: 'sub' }, c.label), h('span', {}, c.kind === 'dish' && dishById(flow.votes[c.id]) ? dishById(flow.votes[c.id]).label : flow.votes[c.id])))),
@@ -243,7 +282,7 @@ function screenOscar() {
 }
 async function castVote() {
   const body = { voter: me, votes: flow.votes, at: new Date().toISOString() };
-  try { await setDoc(doc(db, 'ballots', slug(me)), body); flow = null; render(); }
+  try { await setDoc(doc(db, 'ballots', slug(me)), body); flow = null; error = ''; render(); }
   catch (e) { error = 'La scheda non è stata salvata (' + e.code + '). Se avevi già votato non puoi rivotare.'; render(); }
 }
 
@@ -313,13 +352,13 @@ function screenSpoglio(cats) {
     if (open) {
       const t0 = Date.parse(state.revealedAt[c.id] || 0) || 0, dt = Date.now() - t0;
       {
-        kids.push(h('p', { class: 'winner' }, e.vincitori.length ? e.vincitori.join(' e ') : c.kind === 'auto' ? 'Nessuno' : e.punti ? 'Nessun punto' : 'Nessun voto'));
+        kids.push(h('p', { class: 'winner' }, e.vincitori.length ? elenco(e.vincitori) : c.kind === 'auto' ? 'Nessuno' : e.punti ? 'Nessun punto' : 'Nessun voto'));
         if (c.kind === 'auto') {
           kids.push(h('p', { class: 'sub' }, e.d.length ? 'Il primo ad accusare il colpevole, alle ' + ora(e.d[0]) + '.' : 'Nessuno ha accusato il colpevole.'));
           if (e.dopo.length) kids.push(h('p', { class: 'small' }, 'Dopo: ' + e.dopo.map(x => x.voter + ' (' + ora(x) + ')').join(', ')));
         } else {
           if (e.squadre.length) kids.push(h('p', { class: 'sub' }, 'Vince la squadra ' + e.squadre.map(x => (menuById(x.menu)?.country ?? '') + ' (' + x.members.join(', ') + ')').join(' e la squadra ')));
-          else if (e.t.winners.length > 1) kids.push(h('p', { class: 'sub' }, 'Ex aequo: due statuette.'));
+          else if (e.t.winners.length > 1) kids.push(h('p', { class: 'sub' }, `Ex aequo: ${e.t.winners.length === 2 ? 'due' : e.t.winners.length} statuette.`));
         }
         const left = DISCORSO - dt;
         if (left > 0 && e.vincitori.length) { attivo = true; kids.push(h('div', { class: 'speech' }, h('b', {}, 'Discorso di ringraziamento'), h('span', { class: 'count', 'data-end': t0 + DISCORSO, 'data-s': 1 }, Math.ceil(left / 1000) + ' s'), h('span', { class: 'bar' }, h('i', { 'data-end': t0 + DISCORSO, 'data-dur': DISCORSO, style: `width:${left / DISCORSO * 100}%` })))); }
@@ -331,7 +370,7 @@ function screenSpoglio(cats) {
         e.nomi.length ? h('ul', { class: 'nomi' }, e.nomi.map(n => h('li', {}, n))) : h('p', { class: 'sub' }, c.kind === 'auto' ? 'Nessuno ha indovinato il colpevole.' : 'Nessun voto.'));
       if (sbircia !== c.id) kids.push(h('button', { class: 'btn', onclick: () => { sbircia = c.id; render(); } }, 'E l’Oscar va a… (guarda il vincitore)'));
       else kids.push(h('p', { class: 'step', style: 'text-align:left' }, 'Annuncia ad alta voce'),
-        h('p', { class: 'winner' }, e.vincitori.length ? e.vincitori.join(' e ') : c.kind === 'auto' ? 'Nessuno' : e.punti ? 'Nessun punto' : 'Nessun voto'),
+        h('p', { class: 'winner' }, e.vincitori.length ? elenco(e.vincitori) : c.kind === 'auto' ? 'Nessuno' : e.punti ? 'Nessun punto' : 'Nessun voto'),
         h('button', { class: 'btn', onclick: () => { sbircia = null; apriBusta(c); } }, 'Annunciato: parte il discorso'));
     } else if (nom && cur) {
       kids.push(h('p', { class: 'sub' }, 'Il presentatore ha aperto la busta: ascolta le nomination…'));
@@ -401,7 +440,7 @@ const myAccusa = () => me && accuse.find(a => a.id === slug(me));
 function screenGiallo() {
   const g = state.giallo; const out = [];
   // prima del ritrovamento i giocatori non sanno ancora che Ottavio morirà
-  const morto = !!g.call || g.round > 0;
+  const morto = !!g.allarme || g.round > 0;
   const prologo = GIALLO.setting.split(' Dopo il brindisi')[0];
   out.push(h('div', { class: 'box' }, h('h3', {}, 'Cena con delitto · 31 sera'), h('h2', {}, GIALLO.title), ...paragrafi(altri(morto ? GIALLO.setting : prologo))));
   if (!g.assign.length) {
@@ -544,10 +583,10 @@ function boxAccusa() {
     h('p', { class: 'sub' }, 'Una sola accusa, segreta e definitiva.'),
     h('div', { class: 'nominees' }, state.giallo.assign.filter(a => a.c !== myId).map(a => { const x = pers(a);
       return h('button', { class: 'nominee', 'aria-pressed': suspect === a.c ? 'true' : 'false', onclick: () => { suspect = a.c; render(); } }, x.name, h('small', {}, x.role + ' · ' + a.p)); })),
-    h('button', { class: 'btn big', disabled: !suspect, onclick: castAccusa }, 'Accusa'))];
+    pulsante({ class: 'btn big' }, !suspect && 'Tocca prima il nome di chi accusi.', castAccusa, 'Accusa'))];
 }
 async function castAccusa() {
-  try { await setDoc(doc(db, 'accuse', slug(me)), { voter: me, suspect, at: new Date().toISOString() }); suspect = null; render(); }
+  try { await setDoc(doc(db, 'accuse', slug(me)), { voter: me, suspect, at: new Date().toISOString() }); suspect = null; error = ''; render(); }
   catch (e) { error = 'L’accusa non è stata salvata (' + e.code + '). Se avevi già accusato non puoi cambiarla.'; render(); }
 }
 function boxSoluzione() {
@@ -578,7 +617,8 @@ function screenRegia() {
     h('button', { class: 'btn', onclick: () => patch({ tavola: { at: Date.now() } }) }, 'A tavola!')));
   // partecipanti
   const inp = h('input', { type: 'text', id: 'nuovo', placeholder: 'Nome (es. Giulia)', maxlength: '30', autocomplete: 'off' });
-  const add = async () => { const n = inp.value.trim(); if (!n || state.people.some(p => slug(p) === slug(n))) { inp.value = ''; return; }
+  const add = async () => { const n = inp.value.trim(); if (!n) { spiegaPerche('Scrivi prima un nome.'); return; }
+    if (state.people.some(p => slug(p) === slug(n))) { inp.value = ''; spiegaPerche(n + ' c’è già.'); return; }
     inp.value = ''; await patch({ people: [...state.people, n] }); document.getElementById('nuovo')?.focus(); };
   inp.addEventListener('keydown', e => { if (e.key === 'Enter') add(); });
   const locked = state.teams.length > 0;
@@ -598,8 +638,8 @@ function screenRegia() {
       ? h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => { confirm = null; patch({ teams: draw(state.people) }); azzeraScelte(); } }, locked ? 'Sì, rifai il sorteggio' : 'Sì, sorteggia'),
           h('button', { class: 'btn ghost', onclick: () => { confirm = null; render(); } }, 'Annulla'))
       : h('div', { class: 'row' },
-          h('button', { class: 'btn', disabled: state.people.length < 2 || state.votingOpen, onclick: () => { confirm = 'draw'; render(); } }, locked ? 'Rifai il sorteggio' : 'Sorteggia adesso'),
-          locked && !state.votingOpen ? h('button', { class: 'btn ghost', onclick: () => { patch({ teams: [] }); azzeraScelte(); } }, 'Annulla sorteggio') : null)));
+          pulsante({ class: 'btn' }, state.people.length < 2 ? 'Servono almeno 2 persone.' : (state.votingOpen || state.opened) && 'Oscar in corso: le squadre non si possono più cambiare.', () => { confirm = 'draw'; render(); }, locked ? 'Rifai il sorteggio' : 'Sorteggia adesso'),
+          locked && !state.votingOpen && !state.opened ? conferma('undraw', 'Annulla sorteggio', () => { patch({ teams: [] }); azzeraScelte(); }) : null)));
   // giallo
   const g = state.giallo;
   const gBtns = [];
@@ -607,9 +647,9 @@ function screenRegia() {
     h('button', { class: 'btn ghost', onclick: () => { confirm = null; render(); } }, 'Annulla'));
   else if (g.round === 0) gBtns.push(h('button', { class: 'btn', disabled: state.people.length < 3 || !me, onclick: () => { confirm = 'gassign'; render(); } }, g.assign.length ? 'Riassegna i personaggi' : 'Assegna i personaggi'));
   const callee = GIALLO.callOrder.map(id => g.assign.find(a => a.c === id)).find(Boolean);
-  if (g.assign.length && g.round === 0 && callee) gBtns.push(h('button', { class: g.call ? 'btn ghost' : 'btn', onclick: () => patchGiallo({ call: { to: callee.p, at: Date.now() } }) },
-    g.call ? 'Rimanda l’avviso a ' + callee.p : 'Manda ' + callee.p + ' nello studio'));
-  if (g.call && g.round === 0 && !g.allarme) gBtns.push(h('button', { class: 'btn ghost', onclick: () => patchGiallo({ allarme: { at: Date.now() } }) }, 'Dai tu l’allarme a tutti'));
+  if (g.assign.length && g.round === 0 && callee && !g.allarme) gBtns.push(conferma('gcall', g.call ? 'Rimanda l’avviso a ' + callee.p : 'Manda ' + callee.p + ' nello studio',
+    () => patchGiallo({ call: { to: callee.p, at: Date.now() } }), g.via && !g.call ? 'btn' : 'btn ghost'));
+  if (g.call && g.round === 0 && !g.allarme) gBtns.push(conferma('gallarme', 'Dai tu l’allarme a tutti', () => patchGiallo({ allarme: { at: Date.now() } })));
   // durante l'aperitivo: il colpevole va a svuotare davvero la boccetta del medico
   const killer = g.assign.find(a => a.c === GIALLO.culprit);
   if (killer && g.round === 0 && !g.call) gBtns.push(h('button', { class: g.task ? 'btn ghost' : 'btn', onclick: () => patchGiallo({ task: { to: killer.p, at: Date.now() } }) },
@@ -621,11 +661,17 @@ function screenRegia() {
   else if (g.assign.length && g.round === 0 && !g.allarme) gBtns.push(confirm === 'gvia'
     ? h('button', { class: 'btn', onclick: () => { confirm = null; patchGiallo({ via: Date.now() }); } }, g.via ? 'Sì, riparti dalle 19:20' : 'Sì, via!')
     : h('button', { class: g.via ? 'btn ghost' : 'btn', onclick: () => { confirm = 'gvia'; render(); } }, g.via ? 'Orologio della villa: ' + oraVilla(g) + ' · riparti da capo' : 'Via! Partono le mosse'));
-  if (g.assign.length && g.round < 3) gBtns.push(h('button', { class: g.round === 0 ? 'btn ghost' : 'btn', onclick: () => patchGiallo({ round: g.round + 1 }) }, 'Sblocca il giro ' + (g.round + 1)));
-  if (g.round === 3 && !g.accuse) gBtns.push(h('button', { class: 'btn', onclick: () => patchGiallo({ accuse: true }) }, 'Apri le accuse'));
+  if (g.assign.length && g.round < 3) gBtns.push(conferma('ggiro', 'Sblocca il giro ' + (g.round + 1), () => patchGiallo({ round: g.round + 1 }), g.round === 0 && !g.allarme ? 'btn ghost' : 'btn'));
+  if (g.round === 3 && !g.accuse) gBtns.push(conferma('gaccuse', 'Apri le accuse', () => patchGiallo({ accuse: true }), 'btn'));
   if (g.accuse && !g.solved) gBtns.push(confirm === 'gsolve'
-    ? h('button', { class: 'btn', onclick: () => { confirm = null; patchGiallo({ solved: true }); go('giallo'); } }, 'Sì, rivela la soluzione')
-    : h('button', { class: 'btn', disabled: !accuse.length, onclick: () => { confirm = 'gsolve'; render(); } }, 'Rivela la soluzione'));
+    ? h('button', { class: 'btn', onclick: () => { confirm = null; patchGiallo({ solved: true }); go('giallo'); } }, accuse.length ? 'Sì, rivela la soluzione' : 'Nessuno ha accusato: rivela lo stesso')
+    : h('button', { class: 'btn', onclick: () => { confirm = 'gsolve'; render(); } }, 'Rivela la soluzione'));
+  if (confirm === 'gvia' || confirm === 'gsolve') gBtns.push(h('button', { class: 'btn ghost', onclick: () => { confirm = null; render(); } }, 'Annulla'));
+  // un tocco sbagliato si rimedia: si torna indietro di un passo, senza toccare cena e Oscar
+  const passo = g.solved ? ['nascondi la soluzione', { solved: false }] : g.accuse ? ['richiudi le accuse', { accuse: false }] : g.round ? [g.round > 1 ? 'torna al giro ' + (g.round - 1) : 'richiudi il giro 1', { round: g.round - 1 }]
+    : g.allarme ? ['togli l’allarme', { allarme: null }] : g.call ? ['annulla la chiamata nello studio', { call: null }] : g.via ? ['ferma l’orologio della villa', { via: null }] : g.task ? ['annulla la missione', { task: null }] : null;
+  if (passo) gBtns.push(conferma('gindietro', 'Indietro: ' + passo[0], () => { patchGiallo(passo[1]); if (g.solved) togliPunti('giallo'); }),
+    conferma('griparti', 'Ricomincia solo il giallo', ricominciaGiallo));
   const accused = new Set(accuse.map(a => a.id));
   const mancanoG = g.assign.filter(a => !accused.has(slug(a.p))).map(a => a.p);
   out.push(h('div', { class: 'box' }, h('h3', {}, 'Cena con delitto'),
@@ -646,14 +692,18 @@ function screenRegia() {
     !state.votingOpen && !state.opened ? h('button', { class: 'btn', disabled: state.people.length < 2, onclick: () => patch({ votingOpen: true }) }, 'Apri le urne') : null,
     state.votingOpen && !state.opened ? (confirm === 'open'
       ? h('div', { class: 'row' }, h('p', { class: 'sub' }, missing.length ? `Mancano ${missing.length} voti: chi non ha votato non potrà più farlo.` : 'Hanno votato tutti.'),
-          h('button', { class: 'btn', onclick: () => { confirm = null; patch({ opened: true, votingOpen: false }); go('oscar'); } }, 'Apri le buste'),
+          h('button', { class: 'btn', onclick: () => { confirm = null;
+            // senza presentatore nessuno potrebbe aprire le buste: se manca lo sceglie l'app
+            const l = state.people.filter(p => p !== state.giallo.narrator);
+            const manca = state.presenterMode !== 'app' && !state.people.includes(state.presenter);
+            patch({ opened: true, votingOpen: false, ...(manca && l.length ? { presenter: l[Math.floor(Math.random() * l.length)] } : {}) }); go('oscar'); } }, 'Apri le buste'),
           h('button', { class: 'btn ghost', onclick: () => { confirm = null; render(); } }, 'Aspetta'))
-      : h('button', { class: 'btn', disabled: !ballots.length, onclick: () => { confirm = 'open'; render(); } }, 'Chiudi le urne e apri le buste')) : null,
+      : pulsante({ class: 'btn' }, !ballots.length && 'Non ha ancora votato nessuno.', () => { confirm = 'open'; render(); }, 'Chiudi le urne e apri le buste')) : null,
     h('p', { class: 'small' }, 'Chi presenta la cerimonia'),
     h('div', { class: 'sx', style: 'align-self:flex-start;flex-wrap:wrap' }, [['staffetta', 'Staffetta'], ['fisso', 'Sempre lo stesso'], ['sorteggio', 'A sorte'], ['app', 'Tutti']].map(([v, l]) =>
       h('button', { 'aria-pressed': state.presenterMode === v ? 'true' : 'false', onclick: () => patch({ presenterMode: v }) }, l))),
     state.presenterMode !== 'app' ? h('label', { class: 'small' }, state.presenterMode === 'staffetta' ? 'Primo presentatore (poi presenta chi vince): ' : state.presenterMode === 'sorteggio' ? 'Primo presentatore (poi a sorte): ' : 'Presentatore: ',
-      h('select', { onchange: ev => patch({ presenter: ev.target.value || null }) }, h('option', { value: '' }, '—'), state.people.map(p => h('option', { value: p, selected: state.presenter === p ? true : null }, p)))) : null,
+      h('select', { onchange: ev => { ev.target.blur(); patch({ presenter: ev.target.value || null }); } }, h('option', { value: '' }, '—'), state.people.map(p => h('option', { value: p, selected: state.presenter === p ? true : null }, p)))) : null,
     state.presenterMode !== 'app' ? h('button', { class: 'btn ghost', disabled: state.people.length < 2, onclick: () => { const l = state.people.filter(p => p !== state.giallo.narrator); patch({ presenter: l[Math.floor(Math.random() * l.length)] }); } }, 'Sorteggia il presentatore') : null,
     state.opened ? h('button', { class: 'btn', onclick: () => go('oscar') }, 'Vai allo spoglio') : null));
   // azzera
@@ -665,14 +715,24 @@ function screenRegia() {
   out.push(h('button', { class: 'btn ghost', onclick: () => { admin = false; save('admin', null); render(); } }, 'Esci dalla regia'));
   return out;
 }
+// solo il giallo: restano personaggi, squadre, piatti, Oscar e gli altri punti
+async function ricominciaGiallo() {
+  try {
+    await patchGiallo({ round: 0, accuse: false, solved: false, call: null, task: null, allarme: null, via: null });
+    const snap = await getDocs(collection(db, 'accuse')); await Promise.all(snap.docs.map(d => deleteDoc(d.ref)));
+    togliPunti('giallo');
+  } catch (e) { error = 'Non sono riuscito a ricominciare il giallo (' + e.code + ').'; render(); }
+}
 async function resetAll() {
   confirm = null;
   try {
+    // prima si chiude il giallo: se no, mentre si cancellano le accuse, i telefoni ricalcolano i punti
+    await patch({ teams: [], votingOpen: false, opened: false, revealed: [], nominated: [], revealedAt: {}, presenter: null, giallo: NO_GIALLO, tavola: null }); azzeraScelte();
     const snap = await getDocs(collection(db, 'ballots'));
     await Promise.all(snap.docs.map(d => deleteDoc(d.ref)));
     const snap2 = await getDocs(collection(db, 'accuse'));
     await Promise.all(snap2.docs.map(d => deleteDoc(d.ref)));
-    azzeraScelte(); await patch({ teams: [], votingOpen: false, opened: false, revealed: [], nominated: [], revealedAt: {}, presenter: null, giallo: NO_GIALLO, tavola: null });
+    togliPunti('giallo');
   } catch (e) { error = 'Non sono riuscito ad azzerare (' + e.code + ').'; render(); }
 }
 
@@ -682,12 +742,13 @@ let setup = null;           // { tipo, sel: [nomi], opz }
 let cartaAperta = false;    // carta personale mostrata (resta coperta finché non la tocchi)
 let chiuso = '';            // fase già chiusa da questo telefono (evita scritture doppie)
 async function setGioco(g) {
-  try { await updateDoc(stateRef, { gioco: g }); error = ''; }
+  try { await updateDoc(stateRef, { gioco: g }); salvato(); }
   catch (e) { error = 'Salvataggio non riuscito (' + e.code + '). Riprova.'; render(); }
 }
-async function setCampo(path, v) {
-  try { await updateDoc(stateRef, { [path]: v }); error = ''; }
-  catch (e) { error = 'Voto non salvato (' + e.code + '). Riprova.'; render(); }
+const setCampo = (path, v) => aggiorna({ [path]: v });
+async function aggiorna(campi) {
+  try { await updateDoc(stateRef, campi); salvato(); }
+  catch (e) { error = 'Salvataggio non riuscito (' + e.code + '). Riprova.'; render(); }
 }
 // chiude in automatico la fase quando tutti hanno fatto la loro mossa: lo fa il primo telefono che se ne accorge
 // scrive i punti del torneo di una partita finita, solo se mancano o sono cambiati
@@ -695,10 +756,11 @@ function segnaPunti(key, gioco, punti) {
   if (!punti || !stateRef) return;
   const ora = state.torneo?.auto?.[key];
   if (ora && JSON.stringify(ora.punti) === JSON.stringify(punti)) return;
-  if (segnati[key] === JSON.stringify(punti)) return;
+  if (ora !== null && segnati[key] === JSON.stringify(punti)) return;
   segnati[key] = JSON.stringify(punti);
   updateDoc(stateRef, { ['torneo.auto.' + key]: { gioco, punti } }).catch(() => { delete segnati[key]; });
 }
+const togliPunti = key => { delete segnati[key]; if (state.torneo?.auto?.[key]) updateDoc(stateRef, { ['torneo.auto.' + key]: null }).catch(() => {}); };
 var segnati = {}, attesaChiusura = '', turnoChiusura = '';
 // lupus: la fase la chiudono più telefoni insieme, quindi si scrive solo l'esito e non i voti già arrivati per la fase dopo
 function chiudiLupus(g) {
@@ -746,16 +808,20 @@ function fineBox(g) {
     h('div', { class: 'row' }, conferma('gend', 'Chiudi la partita', () => { cartaAperta = false; setGioco(null); })));
 }
 
-let ultimoGioco = null;
-function screenGiochi() { const r = screenGiochiBase(); return setup || regoleBar || partita ? r : [...boxAssassino(), ...r]; }
+let ultimoGioco = null, ultimaFase = '';
+// con una partita aperta restano comunque classifica e «Registra una partita»
+function screenGiochi() { const r = screenGiochiBase(); return partita || regoleBar ? r : state.gioco ? [...boxAssassino(), ...r, ...boxTorneo()] : setup ? r : [...boxAssassino(), ...r]; }
 function screenGiochiBase() {
   const g = state.gioco;
   if ((g && g.id) !== ultimoGioco) { ultimoGioco = g && g.id; cartaAperta = false; }
+  // un «Sì» lasciato a metà non deve valere per la fase o la partita dopo
+  const fase = g ? [g.id, g.fase, g.tipo === 'taboo' ? g.sq + '-' + Object.values(g.giro) : g.turno].join(':') : '';
+  if (fase !== ultimaFase) { ultimaFase = fase; if (['gend', 'gsvela', 'gforza', 'tsalta'].includes(confirm)) confirm = null; }
+  if (partita) return screenPartita();
+  if (regoleBar) return screenRegoleBarcellona();
   if (g && g.tipo === 'impostore') return screenImpostore(g);
   if (g && g.tipo === 'lupus') return screenLupus(g);
   if (g && g.tipo === 'taboo') return screenTaboo(g);
-  if (regoleBar) return screenRegoleBarcellona();
-  if (partita) return screenPartita();
   if (setup) return screenSetup();
   return [h('div', { class: 'box' }, h('h3', {}, 'Giochi'), h('h2', {}, 'A cosa giochiamo?'),
       h('p', { class: 'sub' }, 'Chiunque può far partire una partita: ognuno gioca dal suo telefono. Una partita alla volta.')),
@@ -778,11 +844,26 @@ const GIOCHI_TAVOLO = [
   { id: 'That’s Not a Hat', nota: 'Vince chi finisce con meno carte penalità; se siete pari, segnateli tutti.' }
 ];
 const PUNTI_VITTORIA = 3;
-var partita = null; // { gioco, giocatori: [], vincitori: [] }
+// il modulo a metà resta per due ore anche se il telefono chiude l'app
+const leggi = k => { try { return JSON.parse(load(k) || 'null'); } catch { return null; } };
+var partita = (() => { const p = leggi('partita'); return p && Date.now() - p.t < 2 * 3600000 && Array.isArray(p.giocatori) && Array.isArray(p.vincitori) ? p : null; })();
+// ogni partita resta sul telefono finché il server non l'ha presa: se chiudi l'app senza rete, riparte alla prossima apertura con la stessa chiave
+const inAttesaPartite = () => leggi('partite') || {};
+function dimenticaPartita(t) { const { [t]: _, ...resto } = inAttesaPartite(); save('partite', Object.keys(resto).length ? JSON.stringify(resto) : null); }
+function inviaPartita(t, m) {
+  save('partite', JSON.stringify({ ...inAttesaPartite(), [t]: m }));
+  return updateDoc(stateRef, { ['torneo.man.' + t]: m }).then(() => dimenticaPartita(t), e => { dimenticaPartita(t); throw e; });
+}
+let rimandate = false;
+function rimandaPartite() {
+  if (rimandate) return; rimandate = true; const man = state.torneo?.man || {};
+  for (const [t, m] of Object.entries(inAttesaPartite())) { if (t in man) dimenticaPartita(t); else inviaPartita(t, m).catch(() => {}); }
+}
+// forma: { gioco, giocatori: [], vincitori: [] }
 var storicoAperto = false;
 var avvisoPartita = '', partitaSalvata = '';
 function screenPartita() {
-  const p = partita; const info = GIOCHI_TAVOLO.find(x => x.id === p.gioco);
+  const p = partita; p.t = Date.now(); save('partita', JSON.stringify(p)); const info = GIOCHI_TAVOLO.find(x => x.id === p.gioco);
   const tocca = (lista, n) => { p[lista] = p[lista].includes(n) ? p[lista].filter(x => x !== n) : [...p[lista], n]; if (lista === 'giocatori') p.vincitori = p.vincitori.filter(x => p.giocatori.includes(x));
     else if (p.vincitori.includes(n) && !p.giocatori.includes(n)) p.giocatori = [...p.giocatori, n]; // chi vince ha anche giocato
     avvisoPartita = ''; render(); };
@@ -790,32 +871,38 @@ function screenPartita() {
   const manca = [!me && 'scegli chi sei', !p.gioco && 'tocca il gioco (punto 1)', p.giocatori.length < 2 && 'segna almeno 2 giocatori (punto 2)', !p.vincitori.length && 'segna chi ha vinto (punto 3)'].filter(Boolean);
   const salva = () => {
     if (manca.length) { avvisoPartita = 'Per salvare manca ancora: ' + manca.join(', ') + '.'; render(); return; }
-    const q = partita; partita = null; avvisoPartita = ''; error = ''; storicoAperto = true; partitaSalvata = `Partita salvata: ${q.gioco}, vince ${q.vincitori.join(', ')}.`;
-    updateDoc(stateRef, { ['torneo.man.' + Date.now()]: { gioco: q.gioco, chi: q.vincitori, pt: PUNTI_VITTORIA, giocatori: q.giocatori, da: me } })
-      .catch(e => { partitaSalvata = ''; partita = q; avvisoPartita = 'Partita non salvata (' + e.code + '). Controlla la connessione e riprova.'; render(); });
-    render();
+    const uguali = (a, b) => [...a].sort().join() === [...b].sort().join();
+    const doppia = Object.entries(state.torneo?.man || {}).find(([t, m]) => m && m.gioco === p.gioco && m.giocatori && Date.now() - t < 10 * 60000 && uguali(m.chi, p.vincitori) && uguali(m.giocatori, p.giocatori));
+    if (doppia && p.doppia !== doppia[0]) { p.doppia = doppia[0]; avvisoPartita = `L’ha già registrata ${doppia[1].da} da poco. Se è un’altra partita, premi di nuovo «Salva la partita».`; render(); return; }
+    const q = { ...p }; partita = null; save('partita', null); avvisoPartita = ''; error = ''; storicoAperto = true;
+    const cosa = `${q.gioco}, vince ${elenco(q.vincitori)}`; partitaSalvata = `Salvataggio in corso: ${cosa}…`;
+    inviaPartita(String(Date.now()), { gioco: q.gioco, chi: q.vincitori, pt: PUNTI_VITTORIA, giocatori: q.giocatori, da: me })
+      .then(() => { partitaSalvata = `Partita salvata: ${cosa}.`; ridisegna(); })
+      .catch(e => { partitaSalvata = ''; partita = q; avvisoPartita = 'Partita non salvata (' + e.code + '). Riprova.'; render(); });
+    render(); document.getElementById('partita-salvata')?.scrollIntoView({ block: 'center' });
   };
   return [h('div', { class: 'box' }, h('h3', {}, 'Torneo · Campione di Isola'), h('h2', {}, 'Registra una partita'),
-      h('p', { class: 'sub' }, `Chi vince prende ${PUNTI_VITTORIA} punti a testa nel torneo.`)),
+      h('p', { class: 'sub' }, `Chi vince prende ${PUNTI_VITTORIA} punti a testa nel torneo.`),
+      state.gioco ? h('p', { class: 'small' }, 'C’è una partita aperta sui telefoni: salva o annulla per tornarci.') : null),
     h('div', { class: 'box' }, h('h3', {}, '1. A cosa avete giocato'),
       h('div', { class: 'opzioni' }, GIOCHI_TAVOLO.map(x => h('button', { class: 'nominee', 'aria-pressed': p.gioco === x.id ? 'true' : 'false', onclick: () => { p.gioco = x.id; avvisoPartita = ''; render(); } },
         h('b', {}, x.id), h('small', {}, x.nota))))),
     h('div', { class: 'box' }, h('h3', {}, '2. Chi ha giocato'), h('p', { class: 'small' }, p.giocatori.length + (p.giocatori.length === 1 ? ' selezionato.' : ' selezionati.')), nomi('giocatori', state.people)),
     h('div', { class: 'box' }, h('h3', {}, '3. Chi ha vinto'), info ? h('p', { class: 'small' }, info.nota) : null, nomi('vincitori', state.people)),
     avvisoPartita ? h('p', { class: 'warn', role: 'alert' }, avvisoPartita) : null,
-    h('div', { class: 'row' }, h('button', { class: 'btn ghost', style: 'flex:1', onclick: () => { partita = null; avvisoPartita = ''; render(); } }, 'Annulla'),
+    h('div', { class: 'row' }, h('button', { class: 'btn ghost', style: 'flex:1', onclick: () => { partita = null; save('partita', null); avvisoPartita = ''; render(); } }, 'Annulla'),
       h('button', { class: 'btn', style: 'flex:2', onclick: salva }, 'Salva la partita'))];
 }
 function boxTorneo() {
   const rows = classifica(state.torneo, state.people); const top = rows.length ? rows[0][1] : 0;
   const out = [h('div', { class: 'box tally' }, h('h3', {}, 'Torneo · Campione di Isola'),
-    h('p', { class: 'small' }, `Punti automatici da impostore (1 a chi vota giusto, 3 all’impostore che la fa franca), parola assassina (1 per vittima, 3 a chi vince), lupus (2 a chi vince, +1 se è vivo), parole vietate (2 a chi vince) e giallo (2 a chi accusa il colpevole, 3 al primo, 4 al colpevole se lo scopre meno di metà). Bang!, Exploding Kittens e That’s Not a Hat: ${PUNTI_VITTORIA} a chi vince, li registrate voi. Il Barcellona non conta. Chi è primo il 1° gennaio vince l’Oscar.`),
+    h('p', { class: 'small' }, `Punti automatici da impostore (1 a chi vota giusto se il gruppo lo becca, 3 all’impostore che la fa franca), parola assassina (1 per vittima, 3 a chi vince), lupus (2 a chi vince, +1 se è vivo), parole vietate (2 a chi vince) e giallo (2 a chi accusa il colpevole, 3 al primo, 4 al colpevole se lo scopre meno di metà). Bang!, Exploding Kittens e That’s Not a Hat: ${PUNTI_VITTORIA} a chi vince, li registrate voi. Il Barcellona non conta. Chi è primo il 1° gennaio vince l’Oscar.`),
     ...rows.map(([n, k], i) => h('div', {}, h('span', { class: n === me ? 'mine' : null }, (i + 1) + '. ' + n), h('span', { class: 'count' }, k + (k === 1 ? ' punto' : ' punti')),
       h('div', { class: 'bar' }, h('i', { style: `width:${top ? Math.max(0, k) / top * 100 : 0}%` })))))];
   out.push(h('button', { class: 'btn', onclick: () => { partitaSalvata = ''; partita = { gioco: null, giocatori: [], vincitori: [] }; render(); } }, 'Registra una partita'));
-  if (partitaSalvata) out.push(h('p', { class: 'small', role: 'status' }, partitaSalvata));
+  if (partitaSalvata) out.unshift(h('p', { id: 'partita-salvata', class: 'salvata', role: 'status' }, partitaSalvata));
   const man = Object.entries(state.torneo?.man || {}).filter(([, m]) => m).sort((a, b) => b[0] - a[0]);
-  const auto = Object.values(state.torneo?.auto || {});
+  const auto = Object.values(state.torneo?.auto || {}).filter(Boolean);
   const ora = t => new Date(+t).toLocaleString('it-IT', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
   if (man.length || auto.length) out.push(h('details', { class: 'box ricetta', open: storicoAperto, ontoggle: e => { storicoAperto = e.target.open; } }, h('summary', {}, h('h3', {}, 'Partite e punti')),
     h('div', { class: 'list' }, ...man.map(([t, m]) => h('div', { class: 'item' }, h('b', {}, m.gioco),
@@ -861,9 +948,9 @@ function screenSetup() {
     h('button', { class: 'btn ghost', style: 'flex:1', onclick: () => { setup = null; render(); } }, 'Indietro'),
     h('button', { class: 'btn', style: 'flex:2', disabled: n < min || !me || null, onclick: () => {
       const players = state.people.filter(p => s.sel.includes(p));
-      if (ass) { setup = null; assAperta = false; setCampo('assassino', nuovoAssassino(players, me)); return; }
+      if (ass) { setup = null; assAperta = false; if (state.assassino) { error = 'Parola assassina è già partita: la trovi qui.'; render(); return; } setCampo('assassino', nuovoAssassino(players, me)); return; }
       const g = tab_ ? nuovoTaboo(players, me, s.opz) : lup ? nuovoLupus(players, me, { ...s.opz, lupi: s.opz.lupi || lupiConsigliati(players.length) }) : nuovoImpostore(players, me, s.opz, (state.gioco && state.gioco.usate) || []);
-      setup = null; cartaAperta = false; setGioco(g);
+      setup = null; cartaAperta = false; if (state.gioco) { error = 'Qualcuno ha appena avviato un’altra partita.'; render(); return; } setGioco(g);
     } }, n < min ? `Servono almeno ${min} giocatori` : 'Inizia la partita')));
   return out;
 }
@@ -891,7 +978,7 @@ function screenImpostore(g) {
   }
   if (g.fase === 'svelato') {
     const [cat, parola, simile] = PAROLE[g.parola]; const top = piuVotati(voti, g.players);
-    const preso = top.length === 1 && g.impostori.includes(top[0]);
+    const preso = top.length > 0 && top.every(n => g.impostori.includes(n));
     out.push(h('div', { class: 'envelope current reveal' }, h('h3', {}, g.impostori.length > 1 ? 'Gli impostori erano' : 'L’impostore era'),
       h('p', { class: 'winner' }, g.impostori.join(' e ')),
       h('p', { class: 'sub' }, `Parola: ${parola} (${cat})` + (g.opz.modo === 'infiltrato' ? ` · l’impostore aveva: ${simile}` : '')),
@@ -951,7 +1038,7 @@ function screenLupus(g) {
     const t = contaVoti(g.giorni['g' + g.turno]?.voti, g.players);
     out.push(h('div', { class: 'box tally' }, h('h3', {}, 'Voti di oggi'), ...t.map(([p, k]) => h('div', {}, h('span', {}, p), h('span', { class: 'count' }, String(k)),
       h('div', { class: 'bar' }, h('i', { style: `width:${Math.round(k / alive.length * 100)}%` }))))));
-    out.push(h('button', { class: 'btn big', onclick: () => setGioco(nuovaNotte(g)) }, 'Cala la notte'));
+    out.push(h('button', { class: 'btn big', onclick: () => { const n = nuovaNotte(g); aggiorna({ 'gioco.fase': n.fase, 'gioco.turno': n.turno }); } }, 'Cala la notte'));
   }
   if (g.fase === 'fine') {
     out.push(h('div', { class: 'envelope current reveal' }, h('h3', {}, 'Vincono'), h('p', { class: 'winner' }, g.vince === 'lupi' ? 'I lupi' : 'Il villaggio'),
@@ -960,7 +1047,7 @@ function screenLupus(g) {
     out.push(h('button', { class: 'btn big', onclick: () => { cartaAperta = false; setGioco(nuovoLupus(g.players, me, g.opz)); } }, 'Rigioca, stessi giocatori'));
   }
   // se qualcuno si addormenta davvero
-  if ((g.fase === 'notte' || g.fase === 'giorno') && gioca) out.push(conferma('gforza', 'Qualcuno non risponde: procedi senza', () => setGioco(g.fase === 'notte' ? risolviNotte(g) : risolviGiorno(g))));
+  if ((g.fase === 'notte' || g.fase === 'giorno') && gioca) out.push(conferma('gforza', 'Qualcuno non risponde: procedi senza', () => chiudiLupus(g.fase === 'notte' ? risolviNotte(g) : risolviGiorno(g))));
   out.push(fineBox(g));
   return out;
 }
@@ -972,6 +1059,13 @@ const REGOLE_ASSASSINO = [
   'Chi è morto non gioca più ma può fare il tifo, e non deve rivelare la parola che aveva.',
   'Vince chi resta vivo per ultimo. Torneo: 1 punto per ogni vittima, 3 a chi vince.'];
 var assAperta = false;
+// due che si fanno fuori nello stesso momento: ognuno riparte dai dati appena letti, così nessuna uccisione si perde
+async function cambiaAssassino(id, f) {
+  try {
+    const ok = await runTransaction(db, async t => { const v = (await t.get(stateRef)).data()?.assassino; if (!v || v.id !== id || v.vince && f !== annullaUltima) return false; t.update(stateRef, { assassino: f(v) }); return true; });
+    salvato(); return ok;
+  } catch (e) { error = 'Non salvato: serve la rete. Riprova tra poco.'; render(); return false; }
+}
 function boxAssassino() {
   const a = state.assassino; if (!a) return [];
   const morti = a.morti || []; const vivi = viviA(a); const gioca = a.players.includes(me);
@@ -983,15 +1077,15 @@ function boxAssassino() {
     out.push(h('div', { class: 'envelope' + (assAperta ? ' current' : '') }, h('h3', {}, 'La tua missione'),
       assAperta ? h('div', {}, h('p', { class: 'sub' }, 'Fai dire a ' + a.bersaglio[k] + ' la parola'), h('p', { class: 'winner' }, '«' + a.parola[k] + '»')) : h('p', { class: 'sub' }, 'Coperta: guardala senza farti vedere.'),
       h('button', { class: 'btn ' + (assAperta ? 'ghost' : ''), onclick: () => { assAperta = !assAperta; render(); } }, assAperta ? 'Copri' : 'Tocca per vedere')));
-    out.push(conferma('assk', a.bersaglio[k] + ' ha detto la parola', () => { assAperta = false; setCampo('assassino', uccidi(a, me)); }, 'btn'));
+    out.push(conferma('assk', a.bersaglio[k] + ' ha detto la parola', () => { assAperta = false; cambiaAssassino(a.id, x => uccidi(x, me)); }, 'btn'));
   } else if (mioMorto && !a.vince) out.push(h('div', { class: 'envelope current' }, h('h3', {}, 'Sei fuori'),
     h('p', { class: 'sub' }, `Ti ha fatto fuori ${mioMorto.da} con la parola «${mioMorto.parola}». Adesso fai il tifo e non dire niente a nessuno.`)));
   else if (!gioca) out.push(h('p', { class: 'small' }, 'Non sei in questa partita.'));
   if (morti.length) out.push(h('div', { class: 'box' }, h('h3', {}, 'Cimitero'), h('div', { class: 'list' }, morti.map(m => h('div', { class: 'item' },
     h('b', {}, m.chi), h('span', {}, a.vince ? `fatto fuori da ${m.da} con «${m.parola}»` : 'fatto fuori alle ' + new Date(m.t).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })))))));
   out.push(h('details', { class: 'box ricetta' }, h('summary', {}, h('h3', {}, 'Regole')), ...REGOLE_ASSASSINO.map(r => h('p', { class: 'small' }, r)),
-    h('div', { class: 'row' }, morti.length ? conferma('assu', 'Annulla l’ultima uccisione', () => setCampo('assassino', annullaUltima(a))) : null,
-      conferma('assx', 'Chiudi la partita', () => setCampo('assassino', null)))));
+    h('div', { class: 'row' }, morti.length ? conferma('assu', 'Annulla l’ultima uccisione', () => cambiaAssassino(a.id, annullaUltima).then(ok => { if (ok && a.vince) togliPunti('a' + a.id); })) : null,
+      conferma('assx', 'Chiudi la partita', () => { if (morti.length) segnaPunti('a' + a.id, 'Parola assassina', puntiAssassino(a)); setCampo('assassino', null); }))));
   return out;
 }
 
@@ -1000,7 +1094,7 @@ function chiudiTurnoTaboo(g) {
   const sq = g.sq; const giro = [...g.giro]; giro[sq]++;
   // si finisce a parità di turni: se la squadra 1 raggiunge l'obiettivo, la 2 ha ancora il suo turno
   let fase = 'pronti', v = null;
-  const pari = giro[0] === giro[1];
+  const pari = sq === 1; // comincia sempre la squadra 1: chi salta il turno non conta
   if (pari && Math.max(...g.punti) >= g.obiettivo && g.punti[0] !== g.punti[1]) { fase = 'fine'; v = g.punti[0] > g.punti[1] ? 0 : 1; }
   setGioco({ ...g, giro, sq: 1 - sq, fase, turno: null, vince: v, ultimo: { sq, ...g.turno } });
 }
@@ -1246,7 +1340,19 @@ addEventListener('pointerdown', () => { premuto = Date.now(); }, true);
 for (const e of ['pointerup', 'pointercancel']) addEventListener(e, () => setTimeout(() => { premuto = 0; if (inAttesa) { inAttesa = false; render(); } }, 60), true);
 // il tocco è arrivato a segno: da qui le scritture del pulsante ridisegnano subito
 addEventListener('click', () => { premuto = 0; if (inAttesa) setTimeout(() => { if (inAttesa) { inAttesa = false; render(); } }, 0); }, true);
-function ridisegna() { if (premuto && Date.now() - premuto < 1500) { inAttesa = true; return; } render(); }
+// menu a tendina aperto: si ridisegna dopo la scelta
+addEventListener('focusout', e => { if (e.target.tagName === 'SELECT' && inAttesa) setTimeout(() => { if (inAttesa) { inAttesa = false; render(); } }, 0); }, true);
+// doppio tocco: se sotto il dito è comparso un altro pulsante, il secondo tocco non vale (se no salta le conferme)
+let ultimoClic = { t: 0 };
+addEventListener('click', e => {
+  const b = e.target.closest?.('button'); if (!b || !e.detail) return;
+  const u = ultimoClic, testo = b.textContent;
+  if (Date.now() - u.t < 450 && testo !== u.testo && Math.hypot(e.clientX - u.x, e.clientY - u.y) < 24) { e.stopImmediatePropagation(); e.preventDefault(); return; }
+  ultimoClic = { t: Date.now(), x: e.clientX, y: e.clientY, testo };
+}, true);
+function ridisegna() {
+  if (document.activeElement?.tagName === 'SELECT') { inAttesa = true; return; }
+  if (premuto && Date.now() - premuto < 1500) { inAttesa = true; return; } render(); }
 // quello che stavi facendo resta com'è: ricette aperte, testo a metà, telefonata in ascolto
 function conserva(app, nuovi) {
   const prima = [...app.querySelectorAll('details[open] > summary')].map(x => x.textContent);
@@ -1267,7 +1373,7 @@ function render() {
   // nelle schede l'intestazione si stringe: disegno piccolo a sinistra e nome della scheda; quella grande resta per «Chi sei?» e l'attesa
   const compatta = !SOLO && me && configured && loaded && tab !== 'chi' && !chiusa() && NOMI_TAB[tab];
   const nonSonoIo = me && tab !== 'chi' ? h('p', { class: 'small' }, 'Sei ', h('strong', {}, me), ' · ',
-      h('button', { class: 'btn ghost', style: 'padding:4px 10px;min-height:32px;font-size:13px', onclick: () => { me = null; save('me', null); go('chi'); } }, 'Non sono io')) : null;
+      h('button', { class: 'btn ghost', style: 'padding:4px 10px;min-height:32px;font-size:13px', onclick: () => { me = null; save('me', null); flow = null; votoLetto = ''; save('voto', null); cartaAperta = false; assAperta = false; suspect = null; setup = null; go('chi'); } }, 'Non sono io')) : null;
   const head = compatta
     ? h('header', { class: 'compatta' }, dis.firstChild, h('div', { class: 'testa' },
         h('p', { class: 'eyebrow' }, 'Capodanno 2027 · Isola'), h('h1', {}, NOMI_TAB[tab]), nonSonoIo))
@@ -1283,7 +1389,8 @@ function render() {
   if (configured && loaded) { const bi = boxInstalla(); if (bi) body = [...body, bi]; }
   if (configured && loaded) { assegnaSeServe(); segnaPresenza(); }
   const foot = !admin && tab !== 'regia' && configured ? h('button', { class: 'btn ghost', style: 'align-self:center;font-size:13px;min-height:36px;padding:6px 14px;opacity:.7', onclick: () => go('regia') }, 'Area organizzatore') : null;
-  conserva(app, [head, error ? h('p', { class: 'warn', role: 'alert' }, error) : null, ...body, foot].filter(Boolean));
+  conserva(app, [head, ...body, foot].filter(Boolean));
+  mostraAvviso(); ricordaVoto();
   // barra in basso
   const tabs = SOLO ? [['giallo', 'Giallo']] : [['squadra', 'Cena dei mondi'], ['giallo', 'Giallo'], ['oscar', 'Oscar'], ['giochi', 'Giochi']];
   if (admin) tabs.push(['regia', 'Regia']);
@@ -1358,7 +1465,9 @@ function showMossa() {
   const M = id && GIALLO.mosse[id]; const now = id ? minVilla(g) : 0;
   const due = M ? M.filter(([m]) => m <= now).pop() : null;
   const key = due && 'mossa:' + g.via + ':' + due[0];
-  if (!due || load(key) || document.getElementById('chiamata') || document.getElementById('missione')) { old?.remove(); return; }
+  // chi non ha guardato il telefono vede anche i passi saltati, in ordine
+  const saltati = due ? M.filter(([m]) => m < due[0] && !load('mossa:' + g.via + ':' + m)) : [];
+  if (!due || load(key) || g.call?.to === me || document.getElementById('chiamata') || document.getElementById('missione')) { old?.remove(); return; }
   if (old && old.dataset.k === key) return;
   old?.remove();
   const ok = () => { M.filter(([m]) => m <= due[0]).forEach(([m]) => save('mossa:' + g.via + ':' + m, '1')); document.getElementById('mossa')?.remove(); render(); };
@@ -1366,14 +1475,24 @@ function showMossa() {
     h('div', { class: 'wrap reveal', style: 'text-align:center;gap:20px;margin:auto 0' },
       h('p', { class: 'eyebrow' }, 'Orologio della villa · solo per te'),
       h('h1', {}, 'Sono le ', h('em', {}, '19:' + String(due[0]).padStart(2, '0'))),
+      saltati.length ? h('div', { class: 'list', style: 'text-align:left' }, h('p', { class: 'eyebrow' }, 'Non avevi ancora visto'), saltati.map(([m, t]) => h('p', { style: 'font-size:16px;line-height:1.45' }, h('b', {}, '19:' + String(m).padStart(2, '0') + ' '), testoMossa(id, t))), h('p', { class: 'eyebrow' }, 'Adesso')) : null,
       h('p', { style: 'font-size:19px;line-height:1.5' }, testoMossa(id, due[1])),
       h('button', { class: 'btn big', onclick: ok }, 'Ok, vado')));
   document.body.append(el);
   try { navigator.vibrate && navigator.vibrate([200, 100, 200, 100, 200]); } catch {}
 }
+// durante le mosse lo schermo resta acceso (dove il telefono lo permette): se si blocca, l'avviso non arriva
+let sveglia = null;
+async function schermoAcceso(si) {
+  try {
+    if (!si) { sveglia?.release(); sveglia = null; return; }
+    if (sveglia || document.hidden || !navigator.wakeLock) return;
+    sveglia = 'attesa'; const w = await navigator.wakeLock.request('screen'); w.addEventListener('release', () => { sveglia = null; }); sveglia = w;
+  } catch { sveglia = null; }
+}
 // aggiorna orologio e avvisi senza ridisegnare tutto (così non si chiudono menu e campi aperti)
 setInterval(() => {
-  const g = state.giallo; if (!mosseAttive(g)) { document.getElementById('mossa')?.remove(); return; }
+  const g = state.giallo; schermoAcceso(mosseAttive(g)); if (!mosseAttive(g)) { document.getElementById('mossa')?.remove(); return; }
   const box = document.getElementById('mosse-box'); const id = mioIdMosse();
   if (box && id) box.replaceWith(boxMosse(id));
   showMossa();
@@ -1420,12 +1539,13 @@ function showTavola() {
 function showAllarme() {
   const g = state.giallo; const old = document.getElementById('allarme');
   const killer = g && g.assign.find(a => a.c === GIALLO.culprit);
-  const due = g && g.allarme && me && me !== g.narrator && !(g.call && g.call.to === me) && g.assign.some(a => a.p === me)
-    && Date.now() - g.allarme.at < 10 * 60000 && load('allarme') !== String(g.allarme.at);
+  const vistoAllarme = g && g.allarme && String(g.call ? g.call.at : g.allarme.at);
+  const due = g && g.allarme && g.round === 0 && me && me !== g.narrator && !(g.call && g.call.to === me) && g.assign.some(a => a.p === me)
+    && Date.now() - g.allarme.at < 10 * 60000 && load('allarme') !== vistoAllarme;
   if (!due) { old?.remove(); return; }
   if (old) return;
   const ugi = killer && killer.p === me;
-  const ok = () => { save('allarme', String(g.allarme.at)); document.getElementById('allarme')?.remove(); };
+  const ok = () => { save('allarme', vistoAllarme); document.getElementById('allarme')?.remove(); };
   const el = h('div', { id: 'allarme', role: 'alertdialog', style: 'position:fixed;inset:0;z-index:48;background:#171C36;display:flex;align-items:center;justify-content:center;padding:calc(24px + env(safe-area-inset-top,0px)) max(20px, env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) max(20px, env(safe-area-inset-left,0px))' },
     h('div', { class: 'wrap reveal', style: 'text-align:center;gap:20px' },
       h('p', { class: 'eyebrow' }, 'Villa Ferraris'),
@@ -1437,7 +1557,7 @@ function showAllarme() {
 }
 // telefonate dei personaggi che non sono alla festa: arrivano quando si sblocca il loro giro
 function telefonateDi(id) { return (GIALLO.calls || []).filter(t => t.to === id && t.round <= (state.giallo.round || 0)); }
-function telefonateFatte() { return (GIALLO.calls || []).filter(t => t.numero && load('chiamato:' + t.id) === '1'); }
+function telefonateFatte() { return (GIALLO.calls || []).filter(t => t.numero && load('chiamato:' + t.id) === String(state.giallo.via || 'prova')); }
 // prima del suo giro Gianni non risponde: parte la segreteria
 const SEGRETERIA = { autista: 'Casa Pozzi. Risponde la segreteria telefonica. Sono andato alla guardia medica, torno presto. Richiamate dopo le nove e un quarto. Grazie.' };
 var chiamataManuale = null, numeroComposto = '', esitoNumero = '', telefonoAperto = false;
@@ -1478,7 +1598,7 @@ function showTelefonata() {
   if (!t || document.getElementById('chiamata') || document.getElementById('allarme')) { if (old && !old.dataset.aperta) { old.remove(); suona(false); } return; }
   if (old) return;
   const x = pers(a);
-  const chiudi = () => { save(k(t), 'ok'); if (t.numero) save('chiamato:' + t.id, '1'); chiamataManuale = null; suona(false); document.getElementById('telefonata')?.remove(); render(); };
+  const chiudi = () => { save(k(t), 'ok'); if (t.numero) save('chiamato:' + t.id, String(state.giallo.via || 'prova')); chiamataManuale = null; suona(false); document.getElementById('telefonata')?.remove(); render(); };
   const testo = h('div', { style: 'display:flex;flex-direction:column;gap:14px' },
     h('button', { class: 'btn big', onclick: ev => { suona(false); const el = document.getElementById('telefonata'); el.dataset.aperta = '1';
       const au = new Audio('./telefonate/' + t.id + '.mp3'); au.play().catch(() => {});
@@ -1502,7 +1622,7 @@ function showCall() {
       h('p', { class: 'eyebrow' }, 'Solo per te · Villa Ferraris'),
       h('h1', {}, 'Ti chiamano ', h('em', {}, 'nello studio')),
       h('p', { style: 'font-size:19px;line-height:1.5' }, GIALLO.ottavio.call),
-      h('button', { class: 'btn big', onclick: () => { save('call', String(g.call.at)); document.getElementById('chiamata')?.remove(); } }, 'Ci vado')));
+      h('button', { class: 'btn big', onclick: () => { save('call', String(g.call.at)); document.getElementById('chiamata')?.remove(); go('giallo'); } }, 'Ci vado')));
   document.body.append(el);
   try { navigator.vibrate && navigator.vibrate([400, 150, 400, 150, 400]); } catch {}
 }
