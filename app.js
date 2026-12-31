@@ -1658,6 +1658,42 @@ function showCall() {
   document.body.append(el);
   try { navigator.vibrate && navigator.vibrate([400, 150, 400, 150, 400]); } catch {}
 }
+// dopo il giallo: dalle 00:07 del 1° gennaio Lucia richiama Lollot, una volta sola (glielo aveva promesso nella telefonata del giro 2)
+const LUCIA = { per: 'Lollot', ora: Date.parse('2027-01-01T00:07:00+01:00'), audio: './telefonate/lucia-mezzanotte.mp3', prova: new URLSearchParams(location.search).has('lucia'),
+  text: 'Amore, sono io, Lucia. Te l’avevo promesso che ti richiamavo dopo mezzanotte. Buon anno, amore. Qui in redazione stanno stappando, ma io avevo voglia di sentire solo te. Ho saputo com’è finita alla villa e ho tirato un sospiro di sollievo: tu stai bene, e a me basta questo. Da quella sera di maggio a New York penso a te tutti i giorni, anche quando dovrei lavorare. Quest’anno voglio svegliarmi con te, ballare in cucina con te, e portarti a pranzo da mia madre, che non vede l’ora di conoscerti. Adesso torna dai tuoi amici, brinda anche per me, e copriti bene se esci a vedere i fuochi. Ti mando un bacio, anzi mille. Buon anno. Ti amo, amore mio.' };
+let luciaAudio = null, luciaProvata = false;
+function preparaLucia() { // l'audio si scarica prima, così a mezzanotte parte anche con poca rete
+  if (luciaAudio || !(LUCIA.prova || me === LUCIA.per) || load('lucia') === 'ok') return;
+  luciaAudio = LUCIA.audio;
+  fetch(LUCIA.audio).then(r => { if (!r.ok) throw 0; return r.blob(); }).then(b => {
+    luciaAudio = URL.createObjectURL(b);
+    if (me === LUCIA.per && !LUCIA.prova) updateDoc(stateRef, { ['presenze.' + me + '.lucia']: Date.now() }).catch(() => {});
+  }).catch(() => { setTimeout(() => { luciaAudio = null; }, 15000); });
+}
+function showLucia() {
+  if (!configured || !loaded) return;
+  preparaLucia();
+  const old = document.getElementById('lucia');
+  const due = LUCIA.prova ? !luciaProvata : me === LUCIA.per && Date.now() >= LUCIA.ora && load('lucia') !== 'ok';
+  if (!due) { if (old) { old.remove(); suona(false); } return; }
+  if (old || document.querySelector('[role=alertdialog]')) return;
+  let au = null;
+  const parti = () => { au?.pause(); au = new Audio(luciaAudio || LUCIA.audio); au.play().catch(() => {}); };
+  const chiudi = () => { au?.pause(); if (LUCIA.prova) luciaProvata = true; else save('lucia', 'ok'); suona(false); document.getElementById('lucia')?.remove(); render(); };
+  const rispondi = h('button', { class: 'btn big', onclick: () => { suona(false); parti();
+    rispondi.replaceWith(h('p', { style: 'font-size:17px;line-height:1.5;text-align:left' }, '«' + LUCIA.text + '»'),
+      h('button', { class: 'btn big', onclick: chiudi }, 'Riaggancia'), h('button', { class: 'btn ghost', onclick: parti }, 'Riascolta')); } }, 'Rispondi');
+  document.body.append(h('div', { id: 'lucia', role: 'alertdialog', style: 'position:fixed;inset:0;z-index:49;background:#171C36;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:calc(24px + env(safe-area-inset-top,0px)) max(20px, env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) max(20px, env(safe-area-inset-left,0px))' },
+    h('div', { class: 'wrap reveal', style: 'text-align:center;gap:16px;margin:auto 0' },
+      h('p', { class: 'eyebrow' }, 'Solo per te · chiamata in arrivo'),
+      h('h1', {}, 'Lucia ', h('em', {}, 'Sardi')),
+      h('p', { class: 'sub' }, 'La tua fidanzata. Te l’aveva detto che richiamava dopo mezzanotte.'),
+      h('div', { style: 'display:flex;flex-direction:column;gap:14px' }, rispondi))));
+  suona(true);
+  try { navigator.vibrate && navigator.vibrate([800, 400, 800, 400, 800, 400, 800]); } catch {}
+}
+setInterval(showLucia, 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) showLucia(); });
 // la regia si apre aggiungendo #regia all'indirizzo
 if (location.hash === '#regia') tab = 'regia';
 window.addEventListener('hashchange', () => { if (location.hash === '#regia') go('regia'); });
